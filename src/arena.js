@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 // Builds the static set: snowy ground, back-lot houses, the big
-// Christmas tree, street lamps, sky dressing. Returns the snow pile
-// positions and a per-frame animate hook for the twinkly bits.
+// Christmas tree, street lamps, sky dressing. Returns the decoration
+// randomizer and a per-frame animate hook.
 export function buildArena(scene, halfW) {
   const g = new THREE.Group();
 
@@ -317,7 +317,6 @@ export function buildArena(scene, halfW) {
   scene.add(g);
 
   return {
-    pileXs: [-1, -0.52, 0, 0.52, 1].map(f => f * (halfW - 2.4)),
     randomizeDecor,
     animate(t, dt) {
       star.rotation.y += dt * 0.8;

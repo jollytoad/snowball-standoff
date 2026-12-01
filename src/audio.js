@@ -163,6 +163,10 @@ export class AudioEngine {
     });
   }
 
+  crouch() {
+    this.noise({ dur: 0.12, vol: 0.06, freq: 480 });
+  }
+
   empty() {
     this.tone({ f0: 200, f1: 150, dur: 0.08, vol: 0.08 });
   }

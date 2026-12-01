@@ -23,16 +23,19 @@ Three.js and the pixel font load from a CDN, so the first load needs internet.
 | Player 1 | A         | D          | S            | W     |
 | Player 2 | ◀         | ▶          | ▼            | ▲     |
 
-Pick is context-sensitive (tap it):
+Pick (tap): crouch. You stay crouched until you press throw.
 
-- On a snow pile: gather snow.
-- On open ground: build a snow wall (costs 4 snow).
-- Next to your own wall: upgrade it to a snowman (costs 4 snow).
+- Move while crouched to push snow: it pockets into your supply and
+  grows a loose snowball ahead of you (slow going).
+- Press throw while crouched: stand up. The pushed snow is banked,
+  and the ball settles into a snowman (6+ snow) — all or nothing.
 
-Throw: hold to charge, release to throw. Longer hold throws farther.
+Throw (press and hold while standing): charge, release to throw.
+Crouching ducks your hitbox under high throws, but low throws and
+arcs landing on you still connect.
 
-The pick key is context-sensitive. Walls take 3 hits, snowmen take 5.
-Broken cover returns some snow to the nearest pile.
+The pick key crouches. Walls take 3 hits, snowmen take 5. Broken
+cover returns some snow to the nearest pile.
 
 ## Rules
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { initScene, createSnowfall } from './scene.js';
 import { buildArena } from './arena.js';
-import { Player, Snowball, Cover, Pile, Particles, RULES } from './entities.js';
+import { Player, Snowball, Cover, Particles, RULES } from './entities.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 
@@ -31,7 +31,6 @@ scene.add(snowfall.group);
 const particles = new Particles(scene);
 const audio = new AudioEngine();
 const arena = buildArena(scene, scene.userData.halfW);
-const piles = arena.pileXs.map(x => new Pile(scene, x));
 
 const players = [
   new Player(scene, 0, 0, 1),
@@ -53,8 +52,8 @@ const S = {
 let balls = [];
 const covers = [];
 const act = [
-  { pickDown: false, pickT0: 0, throwDown: false, throwT0: 0 },
-  { pickDown: false, pickT0: 0, throwDown: false, throwT0: 0 },
+  { throwDown: false, throwT0: 0 },
+  { throwDown: false, throwT0: 0 },
 ];
 
 function playHalf() {
@@ -76,7 +75,6 @@ function startMatch() {
   covers.length = 0;
   for (const b of balls) { scene.remove(b.mesh); scene.remove(b.blob); }
   balls = [];
-  piles.forEach(p => p.reset());
   input.reset();
   S.scores = [0, 0];
   S.timer = RULES.duration;
@@ -85,7 +83,7 @@ function startMatch() {
   const half = playHalf();
   players[0].reset(-half * 0.72, 1);
   players[1].reset(half * 0.72, -1);
-  for (const a of act) { a.pickDown = false; a.throwDown = false; }
+  for (const a of act) { a.throwDown = false; }
 
   ui.menu.classList.add('hidden');
   ui.end.classList.add('hidden');
@@ -180,22 +178,25 @@ function simulate(dt) {
     const st = act[i];
     const axis = input.axis(i);
 
-    // Pickup key: a quick tap gathers from a pile or builds cover.
+    // Pick key: crouch. You stay crouched until you press throw.
     if (input.consumePickPress(i)) {
-      st.pickDown = true;
-      st.pickT0 = S.time;
-    }
-    if (st.pickDown && !input.pickHeld(i)) {
-      st.pickDown = false;
-      if (S.time - st.pickT0 < RULES.tapTime) tapAction(p);
+      if (!p.crouched && p.stun <= 0) {
+        p.crouched = true;
+        audio.crouch();
+      }
     }
 
-    // Throw key: hold to charge, release to throw.
+    // Throw key: stand up while crouched, otherwise charge and throw.
     if (input.consumeActPress(i)) {
       st.throwDown = true;
       st.throwT0 = S.time;
-      p.charging = p.stun <= 0 && p.snow >= 1;
-      p.charge = 0;
+      if (p.crouched) {
+        finalizePush(p);
+      } else {
+        p.charging = p.stun <= 0 && p.snow >= 1;
+        if (!p.charging && p.stun <= 0) audio.empty();
+        p.charge = 0;
+      }
     }
     if (st.throwDown && !input.actHeld(i)) {
       st.throwDown = false;
@@ -206,9 +207,19 @@ function simulate(dt) {
       p.charge = 0;
     }
     p.update(dt, axis, b);
+
+    // Crouch-walking pushes snow: it fills your pockets and grows a
+    // loose snowball ahead of you.
+    if (p.crouched && p.stun <= 0 && axis !== 0 && p.y === 0) {
+      p.pushSnow += RULES.gatherRate * dt;
+      p.pushX = p.x + p.face * 1.1;
+      p.updatePushBall();
+      if (Math.random() < dt * 7) {
+        particles.burst(p.x - p.face * 0.5, 0.35, 0xffffff, 1, 1.6);
+      }
+    }
   }
   for (const c of covers) c.update(dt);
-  for (const pile of piles) pile.update(dt);
 
   // Snowballs.
   for (let bi = balls.length - 1; bi >= 0; bi--) {
@@ -239,7 +250,7 @@ function simulate(dt) {
       if (p === ball.owner && ball.age < 0.35) continue;
       if (p.invuln > 0) continue;
       const cx = Math.max(p.x - 0.55, Math.min(ball.x, p.x + 0.55));
-      const cy = Math.max(0, Math.min(ball.y, 1.95));
+      const cy = Math.max(0, Math.min(ball.y, p.hitTop()));
       if ((ball.x - cx) ** 2 + (ball.y - cy) ** 2 < 0.52) {
         hitPlayer(ball, p);
         dead = true;
@@ -281,43 +292,30 @@ function simulate(dt) {
 
 // ---------- actions ----------
 
-function tapAction(p) {
-  const pile = piles.find(q => Math.abs(q.x - p.x) < 0.95);
-  if (pile && pile.level >= 1 && p.snow < RULES.maxSnow) {
-    const got = pile.take(RULES.gatherAmount);
-    p.snow = Math.min(RULES.maxSnow, p.snow + got);
+// Standing up from a crouch: pocket the pushed snow, then settle the
+// loose ball into a snowman (6+) where it lies. Cover is skipped if
+// the spot is taken or the cap is reached - all or nothing.
+function finalizePush(p) {
+  p.crouched = false;
+  const amt = Math.floor(p.pushSnow);
+  if (amt > 0) {
+    p.snow = Math.min(RULES.maxSnow, p.snow + amt);
     audio.gather();
-    particles.burst(p.x, 1.2, 0xffffff, 6, 2.5);
-    return;
   }
-  tryBuild(p);
-}
-
-function tryBuild(p) {
   const half = playHalf();
-  const spotX = p.x + p.face * 1.8;
-  if (p.snow < RULES.buildCost) { audio.empty(); return; }
-  if (Math.abs(spotX) > half - 0.5) { audio.empty(); return; }
-  if (piles.some(q => Math.abs(q.x - spotX) < 1.6)) { audio.empty(); return; }
-
-  const existing = covers.find(c => c.owner === p.index && Math.abs(c.x - spotX) < 1.2);
-  if (existing) {
-    if (existing.type === 'wall') {
-      p.snow -= RULES.buildCost;
-      existing.upgrade();
-      audio.build();
-      particles.burst(spotX, 1, 0xffffff, 12, 3);
-    } else {
-      audio.empty();
-    }
-    return;
+  const okSpot = amt >= RULES.coverSnowmanSnow &&
+    Math.abs(p.pushX) < half - 0.5 &&
+    !covers.some(c => Math.abs(c.x - p.pushX) < 1.0) &&
+    covers.filter(c => c.owner === p.index).length < RULES.maxCovers;
+  if (okSpot) {
+    covers.push(new Cover(scene, p.pushX, p.index));
+    audio.build();
+    particles.burst(p.pushX, 0.9, 0xffffff, 10, 3);
+  } else if (amt > 0) {
+    particles.burst(p.pushX, 0.6, 0xffffff, 5, 2);
   }
-
-  if (covers.filter(c => c.owner === p.index).length >= RULES.maxCovers) { audio.empty(); return; }
-  p.snow -= RULES.buildCost;
-  covers.push(new Cover(scene, spotX, 'wall', p.index));
-  audio.build();
-  particles.burst(spotX, 0.8, 0xffffff, 12, 3);
+  p.pushSnow = 0;
+  p.removePushBall();
 }
 
 function throwBall(p, charge) {
@@ -348,11 +346,6 @@ function destroyCover(c) {
   c.dispose(scene);
   particles.burst(c.x, 0.8, 0xffffff, 18, 4);
   audio.crumble();
-  let nearest = null;
-  for (const q of piles) {
-    if (!nearest || Math.abs(q.x - c.x) < Math.abs(nearest.x - c.x)) nearest = q;
-  }
-  if (nearest) nearest.add(3);
 }
 
 function hitPlayer(ball, p) {
@@ -362,6 +355,7 @@ function hitPlayer(ball, p) {
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
+  if (p.crouched) finalizePush(p);
   const dir = Math.sign(p.x - ball.x) || Math.sign(ball.vx) || 1;
   p.applyHit(dir);
   audio.hit();
@@ -409,7 +403,6 @@ function updateTags() {
   }
 }
 
-// Kick things off with the players idling behind the menu.
 players[0].reset(-playHalf() * 0.72, 1);
 players[1].reset(playHalf() * 0.72, -1);
 frame();

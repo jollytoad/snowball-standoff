@@ -2,21 +2,18 @@ import * as THREE from 'three';
 
 // All gameplay tuning lives here.
 export const RULES = {
-  duration: 90,      // match length in seconds
+  duration: 90,        // match length in seconds
   gravity: 42,
   moveSpeed: 9.5,
-  gatherAmount: 2,   // snow per tap on a pile
-  pileCap: 14,       // snow stored in a pile
-  pileRegen: 2.5,    // seconds for a pile to regain 1 snow
-  maxSnow: 12,       // player inventory cap
-  buildCost: 4,      // snow for a wall, and for a wall -> snowman upgrade
-  wallHP: 3,
+  crouchSpeed: 0.55,   // move speed multiplier while crouched
+  gatherRate: 2.5,     // snow per second while crouch-walking
+  maxSnow: 12,         // player inventory cap
+  coverSnowmanSnow: 6, // pushed snow needed for a snowman
   snowmanHP: 5,
-  stunTime: 0.7,     // knocked down after a hit
-  invulnTime: 1.25,  // grace period after a hit
-  chargeTime: 0.9,   // seconds of hold for a full-power throw
-  tapTime: 0.18,     // holds shorter than this count as a tap
-  maxCovers: 4,      // structures per player
+  stunTime: 0.7,       // knocked down after a hit
+  invulnTime: 1.25,    // grace period after a hit
+  chargeTime: 0.9,     // seconds of hold for a full-power throw
+  maxCovers: 4,        // structures per player
   ballRadius: 0.3,
 };
 
@@ -54,8 +51,16 @@ function makeBlob(w, h, opacity) {
   return m;
 }
 
+// Shared geometry/material for the loose snowball you push while
+// crouch-walking.
+const pushBallGeo = new THREE.SphereGeometry(1, 14, 12);
+const pushBallMat = new THREE.MeshStandardMaterial({
+  color: 0xf3f7ff, roughness: 0.85, emissive: 0x9fb8e8, emissiveIntensity: 0.25,
+});
+
 export class Player {
   constructor(scene, index, x, face) {
+    this.scene = scene;
     this.index = index;
     this.snow = 0;
     this.stun = 0;
@@ -64,6 +69,11 @@ export class Player {
     this.charge = 0;
     this.swing = 0;
     this.walkT = 0;
+    this.crouched = false;
+    this.crouchV = 0;
+    this.pushSnow = 0;
+    this.pushX = x;
+    this.pushBall = null;
     this.build();
     scene.add(this.group);
     this.blob = makeBlob(1.9, 0.62, 0.55);
@@ -80,6 +90,9 @@ export class Player {
     this.stun = 0; this.invuln = 0;
     this.charging = false; this.charge = 0;
     this.swing = 0; this.walkT = 0;
+    this.crouched = false; this.crouchV = 0;
+    this.pushSnow = 0; this.pushX = x;
+    this.removePushBall();
     this.group.visible = true;
     this.visual.rotation.z = 0;
     this.animate(0.016);
@@ -175,7 +188,8 @@ export class Player {
     if (this.charging) this.charge = Math.min(1, this.charge + dt / RULES.chargeTime);
 
     if (this.stun <= 0) {
-      const target = axis * RULES.moveSpeed;
+      // Crouch-walking is slow: you are pushing snow.
+      const target = axis * RULES.moveSpeed * (this.crouched ? RULES.crouchSpeed : 1);
       this.vx += (target - this.vx) * Math.min(1, dt * 12);
       if (axis !== 0) this.face = axis > 0 ? 1 : -1;
     } else {
@@ -199,6 +213,10 @@ export class Player {
     g.position.set(this.x, this.y, 0);
     // Positive Y rotation turns the front toward +x (right).
     g.rotation.y = this.face * 0.55;
+
+    // Crouch squash toward the feet.
+    this.crouchV += ((this.crouched ? 1 : 0) - this.crouchV) * Math.min(1, dt * 12);
+    this.visual.scale.y = 1 - 0.4 * this.crouchV;
 
     // Fall away from the ball that hit you.
     const targetTilt = this.stun > 0 ? -this.hitDir * 1.2 : 0;
@@ -230,6 +248,30 @@ export class Player {
     this.blob.material.opacity = 0.55 * airK;
 
     g.visible = !(this.invuln > 0 && Math.floor(this.invuln * 16) % 2 === 0);
+  }
+
+  // Crouching ducks the hitbox down, but a low throw still connects.
+  hitTop() {
+    return 1.95 - 0.5 * this.crouchV;
+  }
+
+  removePushBall() {
+    if (this.pushBall) {
+      this.scene.remove(this.pushBall);
+      this.pushBall = null;
+    }
+  }
+
+  // The loose snowball pushed along while crouch-walking. It grows
+  // with the gathered snow and settles into cover when you stand.
+  updatePushBall() {
+    if (!this.pushBall) {
+      this.pushBall = new THREE.Mesh(pushBallGeo, pushBallMat);
+      this.scene.add(this.pushBall);
+    }
+    const r = 0.18 + Math.min(this.pushSnow, 9) * 0.048;
+    this.pushBall.scale.setScalar(r);
+    this.pushBall.position.set(this.pushX, r * 0.7, 0);
   }
 
   applyHit(dir) {
@@ -268,38 +310,28 @@ export class Snowball {
 }
 
 export class Cover {
-  // type: 'wall' | 'snowman'
-  constructor(scene, x, type, owner) {
+  constructor(scene, x, owner) {
     this.x = x;
-    this.type = type;
     this.owner = owner;
-    this.hp = type === 'wall' ? RULES.wallHP : RULES.snowmanHP;
+    this.hp = RULES.snowmanHP;
     this.flash = 0;
     this.mats = [];
     this.group = new THREE.Group();
     this.group.position.set(x, 0, 0);
-    if (type === 'wall') this.buildWall(); else this.buildSnowman();
-    this.blob = makeBlob(type === 'wall' ? 2.0 : 2.2, 0.6, 0.5);
+    this.buildSnowman();
+    this.blob = makeBlob(2.2, 0.6, 0.5);
     this.blob.position.set(x, 0.05, -1.42);
     scene.add(this.group);
     scene.add(this.blob);
   }
 
-  get w() { return this.type === 'wall' ? 1.3 : 1.25; }
-  get h() { return this.type === 'wall' ? 1.31 : 2.05; }
+  get w() { return 1.25; }
+  get h() { return 2.05; }
 
   mat(color) {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
     this.mats.push(m);
     return m;
-  }
-
-  buildWall() {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 0.8), this.mat(0xeef3fc));
-    body.position.y = 0.6;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.22, 0.92), this.mat(0xdbe6fa));
-    cap.position.y = 1.2;
-    this.group.add(body, cap);
   }
 
   buildSnowman() {
@@ -338,16 +370,6 @@ export class Cover {
     this.group.add(base, mid, head, b1, b2, e1, e2, nose, a1, a2, brim, top, band);
   }
 
-  // Wall -> snowman.
-  upgrade() {
-    this.type = 'snowman';
-    this.hp = RULES.snowmanHP;
-    this.group.clear();
-    this.mats.length = 0;
-    this.buildSnowman();
-    this.blob.scale.set(1.05, 1.1, 1);
-  }
-
   update(dt) {
     if (this.flash <= 0) return;
     this.flash = Math.max(0, this.flash - dt * 5);
@@ -358,55 +380,6 @@ export class Cover {
   dispose(scene) {
     scene.remove(this.group);
     scene.remove(this.blob);
-  }
-}
-
-export class Pile {
-  constructor(scene, x) {
-    this.x = x;
-    this.level = Math.floor(RULES.pileCap * 0.5);
-    this.regenT = 0;
-    this.mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf3f7ff, roughness: 0.95 })
-    );
-    this.mesh.position.set(x, 0, 0.3);
-    this.mesh.receiveShadow = true;
-    scene.add(this.mesh);
-    this.sync();
-  }
-
-  sync() {
-    const s = 0.55 + 0.5 * (this.level / RULES.pileCap);
-    this.mesh.scale.set(s, s * 0.42, s * 0.8);
-  }
-
-  update(dt) {
-    if (this.level >= RULES.pileCap) return;
-    this.regenT += dt;
-    if (this.regenT >= RULES.pileRegen) {
-      this.regenT = 0;
-      this.level++;
-      this.sync();
-    }
-  }
-
-  take(n) {
-    const got = Math.min(n, this.level);
-    this.level -= got;
-    this.sync();
-    return got;
-  }
-
-  add(n) {
-    this.level = Math.min(RULES.pileCap, this.level + n);
-    this.sync();
-  }
-
-  reset() {
-    this.level = Math.floor(RULES.pileCap * 0.5);
-    this.regenT = 0;
-    this.sync();
   }
 }
 
