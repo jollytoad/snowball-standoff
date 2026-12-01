@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowball Standoff</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="score p1" id="score1">0</div>
+  <div class="score p2" id="score2">0</div>
+  <div id="timer">1:30</div>
+  <div id="msg"></div>
+</div>
+
+<div id="tag1" class="ptag p1 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
+<div id="tag2" class="ptag p2 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
+
+<div id="menu" class="overlay">
+  <h1>SNOWBALL<br>STANDOFF</h1>
+  <div class="sub">A CHRISTMAS SNOW FIGHT</div>
+  <div class="controls">
+    <div><span class="p1c">PLAYER 1</span>&nbsp; <kbd>A</kbd><kbd>D</kbd> move &nbsp; <kbd>S</kbd> pick / build &nbsp; <kbd>W</kbd> throw</div>
+    <div><span class="p2c">PLAYER 2</span>&nbsp; <kbd>&#9664;</kbd><kbd>&#9654;</kbd> move &nbsp; <kbd>&#9660;</kbd> pick / build &nbsp; <kbd>&#9650;</kbd> throw</div>
+    <div class="rules">
+      TAP PICK ON A SNOW PILE TO GATHER<br>
+      HOLD THROW TO CHARGE, RELEASE TO THROW<br>
+      TAP PICK ON OPEN GROUND TO BUILD COVER (4 SNOW)<br>
+      TAP PICK AGAIN TO UPGRADE A WALL TO A SNOWMAN<br>
+      90 SECONDS &middot; MOST HITS WINS &middot; M = MUSIC
+    </div>
+  </div>
+  <div class="blink">PRESS ANY KEY</div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div id="winner"></div>
+  <div id="finalscore"></div>
+  <div class="blink">PRESS ANY KEY FOR A REMATCH</div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

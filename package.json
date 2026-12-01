@@ -1,0 +1,7 @@
+{
+  "name": "snowball-standoff",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Two-player Christmas snowball fight built with HTML + Three.js"
+}
