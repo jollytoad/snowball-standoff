@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
@@ -33,6 +34,12 @@ export function initScene(canvas) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  // Screen-space ambient occlusion: ray-traced-style contact darkening
+  // where surfaces meet (characters against the wall, tree tiers...).
+  const gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+  gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1 });
+  gtao.blendIntensity = 0.7;
+  composer.addPass(gtao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.5, 0.45, 0.9);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());

@@ -31,9 +31,9 @@ function blobTexture() {
   c.width = c.height = 64;
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(10, 14, 40, 0.8)');
-  g.addColorStop(0.55, 'rgba(10, 14, 40, 0.35)');
-  g.addColorStop(1, 'rgba(10, 14, 40, 0)');
+  g.addColorStop(0, 'rgba(5, 8, 25, 1)');
+  g.addColorStop(0.5, 'rgba(5, 8, 25, 0.5)');
+  g.addColorStop(1, 'rgba(5, 8, 25, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   blobTex = new THREE.CanvasTexture(c);
@@ -66,7 +66,7 @@ export class Player {
     this.walkT = 0;
     this.build();
     scene.add(this.group);
-    this.blob = makeBlob(1.6, 0.55, 0.3);
+    this.blob = makeBlob(1.9, 0.62, 0.55);
     scene.add(this.blob);
     this.reset(x, face);
   }
@@ -225,9 +225,9 @@ export class Player {
 
     // Contact shadow shrinks and fades with height above the ground.
     const airK = Math.max(0.35, 1 - this.y / 5);
-    this.blob.position.set(this.x, 0.06, -1.42);
+    this.blob.position.set(this.x, 0.04, -1.42);
     this.blob.scale.setScalar(airK);
-    this.blob.material.opacity = 0.3 * airK;
+    this.blob.material.opacity = 0.55 * airK;
 
     g.visible = !(this.invuln > 0 && Math.floor(this.invuln * 16) % 2 === 0);
   }
@@ -254,7 +254,7 @@ export class Snowball {
       new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbfd8ff, emissiveIntensity: 0.7, roughness: 0.5 })
     );
     scene.add(this.mesh);
-    this.blob = makeBlob(0.9, 0.32, 0.28);
+    this.blob = makeBlob(1.0, 0.36, 0.45);
     scene.add(this.blob);
   }
 
@@ -263,7 +263,7 @@ export class Snowball {
     const k = Math.max(0.25, 1 - this.y / 5);
     this.blob.position.set(this.x, 0.06, -1.42);
     this.blob.scale.setScalar(k);
-    this.blob.material.opacity = 0.28 * k;
+    this.blob.material.opacity = 0.45 * k;
   }
 }
 
@@ -279,7 +279,7 @@ export class Cover {
     this.group = new THREE.Group();
     this.group.position.set(x, 0, 0);
     if (type === 'wall') this.buildWall(); else this.buildSnowman();
-    this.blob = makeBlob(type === 'wall' ? 1.7 : 1.9, 0.5, 0.3);
+    this.blob = makeBlob(type === 'wall' ? 2.0 : 2.2, 0.6, 0.5);
     this.blob.position.set(x, 0.05, -1.42);
     scene.add(this.group);
     scene.add(this.blob);

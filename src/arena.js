@@ -35,6 +35,7 @@ export function buildArena(scene, halfW) {
 
   // Lit-up houses along the back edge.
   const windows = [];
+  const houseDefs = [];
   function house(x, z, w, h, d) {
     const grp = new THREE.Group();
     const body = new THREE.Mesh(
@@ -70,6 +71,7 @@ export function buildArena(scene, halfW) {
     grp.add(door);
     grp.position.set(x, 0, z);
     g.add(grp);
+    houseDefs.push({ x, z, w, h, d });
   }
   house(-halfW * 0.85, -7.5, 2.6, 2.2, 2.0);
   house(-halfW * 0.62, -9.0, 2.2, 1.8, 1.8);
@@ -77,6 +79,44 @@ export function buildArena(scene, halfW) {
   house( halfW * 0.38, -8.2, 2.4, 1.9, 1.9);
   house( halfW * 0.62, -9.2, 2.2, 2.1, 1.8);
   house( halfW * 0.85, -7.6, 2.6, 2.3, 2.0);
+
+  // Bake soft light pools into the snowbank texture: warm glows under
+  // the lamps and windows, a cool tree glow, and a broad moonlight
+  // brightening from the left. Static, so it costs nothing per frame.
+  function bakeWallTexture() {
+    const W = 2048, H = 128;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d5dced';
+    ctx.fillRect(0, 0, W, H);
+    const lg = ctx.createLinearGradient(0, 0, W * 0.6, 0);
+    lg.addColorStop(0, 'rgba(215,228,255,0.30)');
+    lg.addColorStop(1, 'rgba(215,228,255,0)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(0, 0, W, H);
+    // Pools are circular in canvas space, which maps to wide, flat
+    // ellipses on the long wall.
+    const toX = x => (x / 110 + 0.5) * W;
+    const pool = (x, r, rgb, a) => {
+      const g2 = ctx.createRadialGradient(toX(x), H * 0.2, 0, toX(x), H * 0.2, (r / 110) * W);
+      g2.addColorStop(0, `rgba(${rgb},${a})`);
+      g2.addColorStop(0.5, `rgba(${rgb},${a * 0.4})`);
+      g2.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, W, H);
+    };
+    pool(0, 7, '190,240,200', 0.28);
+    pool(0, 3.5, '255,214,140', 0.22);
+    for (const hd of houseDefs) pool(hd.x, 2.6, '255,196,120', 0.16);
+    pool(-halfW * 0.5, 9, '255,185,105', 0.3);
+    pool(halfW * 0.5, 9, '255,185,105', 0.3);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  ground.material.map = bakeWallTexture();
+  ground.material.needsUpdate = true;
 
   // Dark tree-line silhouettes behind the houses.
   for (let i = 0; i < 12; i++) {
@@ -91,7 +131,6 @@ export function buildArena(scene, halfW) {
   }
 
   // The big Christmas tree, dead center behind the fight.
-  const bulbs = [];
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.25, 0.35, 1.2, 8),
@@ -116,24 +155,120 @@ export function buildArena(scene, halfW) {
   );
   star.position.y = 5.9;
   tree.add(star);
-  const bulbColors = [0xff5555, 0xffd75e, 0x66ff99, 0x66ccff, 0xff9a5a];
-  let bi = 0;
+
+  // Decorations: bulbs, baubles, tinsel bands, presents, plus strings
+  // of lights under the house eaves. Placement and colors are
+  // re-randomized for every match (see randomizeDecor).
+  const lights = [];
+  const baubles = [];
+  const tinsel = [];
+  const gifts = [];
+  const lightColors = [0xff5555, 0xffd75e, 0x66ff99, 0x66ccff, 0xff9a5a, 0xffffff, 0xff6b9d];
+  const giftColors = [0xd8433c, 0x2fa860, 0xf2c14e, 0x4a7bd8, 0x9a5ad8];
+
+  // A random spot on the camera-facing surface of a tier.
+  function tierSpot(t) {
+    const y = t.y - 0.9 + Math.random() * 1.75;
+    const rad = t.r * Math.max(0, t.y + 1 - y) / 2;
+    const x = (Math.random() * 2 - 1) * rad * 0.92;
+    const z = Math.sqrt(Math.max(0.02, rad * rad - x * x)) * 0.95 + 0.05;
+    return { x, y, z };
+  }
+
+  for (let i = 0; i < 26; i++) {
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09 + Math.random() * 0.03, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xff5555, emissiveIntensity: 1.8 })
+    );
+    tree.add(bulb);
+    lights.push({ mesh: bulb, kind: 'tree' });
+  }
+  for (let i = 0; i < 10; i++) {
+    const bauble = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff5555, roughness: 0.3, metalness: 0.25, emissive: 0xff5555, emissiveIntensity: 0.45 })
+    );
+    tree.add(bauble);
+    baubles.push(bauble);
+  }
+  // Tinsel band around the base of each tier.
   for (const t of tiers) {
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + bi;
-      const r = t.r * 0.75;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(t.r * 0.96, 0.05, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xffd75e, emissiveIntensity: 0.4, roughness: 0.5 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = t.y - 0.8;
+    tree.add(ring);
+    tinsel.push(ring);
+  }
+  // Presents under the tree, sized to peek over the snowbank.
+  for (let i = 0; i < 5; i++) {
+    const gift = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.8, 1),
+      new THREE.MeshStandardMaterial({ color: 0xd8433c, roughness: 0.7 })
+    );
+    const bandA = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.84, 1.04),
+      new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.5 })
+    );
+    const bandB = new THREE.Mesh(
+      new THREE.BoxGeometry(1.04, 0.84, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.5 })
+    );
+    gift.add(box, bandA, bandB);
+    tree.add(gift);
+    gifts.push(gift);
+  }
+  // A string of lights along each house's eave.
+  for (const hd of houseDefs) {
+    for (let i = 0; i < 4; i++) {
       const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: bulbColors[bi % 5], emissiveIntensity: 1.8 })
+        new THREE.SphereGeometry(0.07, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd75e, emissiveIntensity: 1.6 })
       );
-      bulb.position.set(Math.cos(a) * r, t.y + 0.5, Math.sin(a) * r * 0.6);
-      tree.add(bulb);
-      bulbs.push(bulb);
-      bi++;
+      bulb.position.set(hd.x - hd.w / 2 + (i + 0.5) * hd.w / 4, hd.h + 0.06, hd.z + hd.d / 2 + 0.08);
+      g.add(bulb);
+      lights.push({ mesh: bulb, kind: 'house' });
     }
   }
   tree.position.set(0, 0, -6.5);
   g.add(tree);
+
+  // Reshuffle every decoration. Called once here and again at the
+  // start of each match.
+  function randomizeDecor() {
+    for (const d of lights) {
+      if (d.kind === 'tree') {
+        const s = tierSpot(tiers[(Math.random() * tiers.length) | 0]);
+        d.mesh.position.set(s.x, s.y, s.z);
+      }
+      d.mesh.material.emissive.setHex(lightColors[(Math.random() * lightColors.length) | 0]);
+      d.mesh.userData.phase = Math.random() * Math.PI * 2;
+    }
+    for (const b of baubles) {
+      const s = tierSpot(tiers[(Math.random() * tiers.length) | 0]);
+      b.position.set(s.x, s.y, s.z);
+      const c = lightColors[(Math.random() * lightColors.length) | 0];
+      b.material.color.setHex(c);
+      b.material.emissive.setHex(c);
+    }
+    for (const ring of tinsel) {
+      const c = Math.random() < 0.5 ? 0xffd75e : 0xff6b64;
+      ring.material.color.setHex(c);
+      ring.material.emissive.setHex(c);
+    }
+    for (const gift of gifts) {
+      const s = 0.55 + Math.random() * 0.4;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      gift.position.set(side * (0.6 + Math.random() * 1.5), s * 0.4, -6.9 + Math.random() * 0.7);
+      gift.scale.set(s * (0.8 + Math.random() * 0.4), s, s * (0.8 + Math.random() * 0.4));
+      gift.rotation.y = Math.random() * Math.PI;
+      gift.children[0].material.color.setHex(giftColors[(Math.random() * giftColors.length) | 0]);
+    }
+  }
+  randomizeDecor();
 
   const lightA = new THREE.PointLight(0xff6a6a, 25, 18, 2);
   lightA.position.set(-2.5, 3, -4.5);
@@ -183,12 +318,13 @@ export function buildArena(scene, halfW) {
 
   return {
     pileXs: [-1, -0.52, 0, 0.52, 1].map(f => f * (halfW - 2.4)),
+    randomizeDecor,
     animate(t, dt) {
       star.rotation.y += dt * 0.8;
       star.scale.setScalar(1 + Math.sin(t * 2.4) * 0.12);
-      bulbs.forEach((b, i) => {
-        b.material.emissiveIntensity = 1.2 + Math.max(0, Math.sin(t * 3 + i * 1.7)) * 1.4;
-      });
+      for (const d of lights) {
+        d.mesh.material.emissiveIntensity = 1.3 + Math.max(0, Math.sin(t * 3 + d.mesh.userData.phase)) * 1.3;
+      }
       if (Math.random() < dt * 0.6) {
         const w = windows[(Math.random() * windows.length) | 0];
         w.material.emissiveIntensity = 1.2 + Math.random() * 0.9;

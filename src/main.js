@@ -71,6 +71,7 @@ const input = new Input((code) => {
 // ---------- match flow ----------
 
 function startMatch() {
+  arena.randomizeDecor();
   for (const c of [...covers]) c.dispose(scene);
   covers.length = 0;
   for (const b of balls) { scene.remove(b.mesh); scene.remove(b.blob); }
