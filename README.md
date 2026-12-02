@@ -9,10 +9,13 @@ falling snow. Built with HTML + Three.js only, no frameworks, no build step.
 ES modules need a web server (opening `index.html` directly will not work):
 
 ```sh
-python3 -m http.server 8000
+./start.sh
 ```
 
-Then open http://localhost:8000
+This starts `python3 -m http.server 8123` (skipping it if that port
+already has a server) and opens http://localhost:8123 in a browser.
+Or serve manually, e.g. `python3 -m http.server 8000`, and open the
+page at that port.
 
 Three.js and the pixel font load from a CDN, so the first load needs internet.
 
