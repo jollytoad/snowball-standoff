@@ -10,9 +10,18 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export const WORLD_H = 20;
 export const CAM_Y = 9;
 
+// Pixel-art look: the scene renders at roughly this internal width
+// and the canvas is upscaled with nearest-neighbor (see #game CSS).
+const TARGET_W = 320;
+
+// Integer downscale factor that lands nearest the target width.
+function pixelScale(w) {
+  return Math.max(1, Math.round(w / TARGET_W));
+}
+
 export function initScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -32,22 +41,29 @@ export function initScene(canvas) {
   sun.target.position.set(0, 0, 0);
   scene.add(hemi, sun, sun.target);
 
+  const rw = Math.ceil(window.innerWidth / pixelScale(window.innerWidth));
+  const rh = Math.ceil(window.innerHeight / pixelScale(window.innerHeight));
+
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   // Screen-space ambient occlusion: ray-traced-style contact darkening
   // where surfaces meet (characters against the wall, tree tiers...).
-  const gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+  const gtao = new GTAOPass(scene, camera, rw, rh);
   gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1 });
   gtao.blendIntensity = 0.7;
   composer.addPass(gtao);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.5, 0.45, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(rw, rh), 0.5, 0.45, 0.9);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    renderer.setSize(w, h);
-    composer.setSize(w, h);
+    const s = pixelScale(w);
+    const iw = Math.ceil(w / s), ih = Math.ceil(h / s);
+    // updateStyle = false: the canvas stays stretched by CSS, so the
+    // low-res frame is upscaled with hard pixels.
+    renderer.setSize(iw, ih, false);
+    composer.setSize(iw, ih);
     const aspect = w / h;
     const halfH = WORLD_H / 2;
     const halfW = halfH * aspect;
