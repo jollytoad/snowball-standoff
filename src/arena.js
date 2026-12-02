@@ -342,9 +342,49 @@ export function buildArena(scene, halfW) {
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: bakeSkyTexture() }, time: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D map;
+      uniform float time;
+      varying vec2 vUv;
+
+      // One hanging aurora curtain: a slow waving crest with light
+      // falling below it, broken into vertical streaks.
+      float curtain(vec2 uv, float seed, float speed, float freq, float amp, float crestY, float drop) {
+        float w1 = sin(uv.x * freq + seed + time * speed);
+        float w2 = sin(uv.x * freq * 2.3 - time * speed * 0.6 + seed * 3.1);
+        float crest = crestY + (w1 + w2 * 0.4) * amp;
+        float d = crest - uv.y;
+        float i = smoothstep(0.0, drop, d) * (1.0 - smoothstep(drop * 1.2, drop * 1.9, d));
+        float streak = 0.85 + 0.15 * sin(uv.x * 60.0 + seed * 17.0 + d * 6.0);
+        return max(0.0, i) * streak;
+      }
+
+      void main() {
+        vec3 col = texture2D(map, vUv).rgb;
+        // Keep the aurora off the moon's face.
+        float moonMask = smoothstep(0.10, 0.17, length((vUv - vec2(${((moonX + 30) / 60).toFixed(4)}, ${((moonY + 3) / 24).toFixed(4)})) * vec2(2.2, 1.0)));
+        float a1 = curtain(vUv, 1.7, 0.22, 5.0, 0.045, 0.84, 0.06);
+        float a2 = curtain(vUv, 4.2, 0.15, 3.4, 0.065, 0.74, 0.05);
+        float a3 = curtain(vUv, 8.9, 0.28, 8.0, 0.035, 0.90, 0.04);
+        col += vec3(0.30, 1.00, 0.55) * a1 * 0.13 * moonMask;
+        col += vec3(0.30, 0.85, 0.75) * a2 * 0.10 * moonMask;
+        col += vec3(0.62, 0.45, 1.00) * a3 * 0.07 * moonMask;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
   const sky = new THREE.Mesh(
     new THREE.PlaneGeometry(60, 24),
-    new THREE.MeshBasicMaterial({ map: bakeSkyTexture() })
+    skyMat
   );
   sky.position.set(0, 9, -12);
   g.add(sky);
@@ -388,6 +428,7 @@ export function buildArena(scene, halfW) {
   return {
     randomizeDecor,
     animate(t, dt) {
+      skyMat.uniforms.time.value = t;
       star.rotation.y += dt * 0.8;
       star.scale.setScalar(1 + Math.sin(t * 2.4) * 0.12);
       for (const d of lights) {
