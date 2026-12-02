@@ -277,16 +277,85 @@ export function buildArena(scene, halfW) {
   g.add(lightA, lightB);
 
   // Moon and stars.
-  const moon = new THREE.Mesh(
-    new THREE.CircleGeometry(1.5, 32),
-    new THREE.MeshBasicMaterial({ color: 0xdce8ff })
+  // One big sky backdrop carries the night gradient, the cratered
+  // moon and its haze, baked into a texture - no overlay quads, so
+  // the ambient occlusion pass has no seams to chew on.
+  const moonX = -halfW * 0.6, moonY = 14.6;
+  function bakeSkyTexture() {
+    const W = 2000, H = 800; // plane is 60 x 24 world units
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#080c22');
+    sky.addColorStop(0.75, '#0d1330');
+    sky.addColorStop(1, '#141b3c');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    // Moon position on the plane (centered at (0, 9), spans y -3..21).
+    const cx = W * ((moonX + 30) / 60);
+    const cy = H * (1 - (moonY + 3) / 24);
+    const px = world => (world / 60) * W;
+    const haze = ctx.createRadialGradient(cx, cy, 0, cx, cy, px(5));
+    haze.addColorStop(0, 'rgba(205,220,255,0.34)');
+    haze.addColorStop(0.45, 'rgba(190,205,255,0.13)');
+    haze.addColorStop(1, 'rgba(190,205,255,0)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, W, H);
+    // Cratered disc: limb-shaded, with maria and lit crater rims.
+    const mr = px(1.54);
+    const g = ctx.createRadialGradient(cx, cy, mr * 0.5, cx, cy, mr);
+    g.addColorStop(0, '#f6f8ff');
+    g.addColorStop(0.75, '#e3eafb');
+    g.addColorStop(0.96, '#d3ddf2');
+    g.addColorStop(1, 'rgba(211,221,242,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = '#8fa3c8';
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * mr * 0.55;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, mr * (0.13 + Math.random() * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * mr * 0.72;
+      const cr = mr * (0.03 + Math.random() * 0.07);
+      const x = cx + Math.cos(a) * d;
+      const y = cy + Math.sin(a) * d;
+      ctx.fillStyle = 'rgba(138,152,188,0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, cr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.arc(x - cr * 0.25, y - cr * 0.3, cr * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const sky = new THREE.Mesh(
+    new THREE.PlaneGeometry(60, 24),
+    new THREE.MeshBasicMaterial({ map: bakeSkyTexture() })
   );
-  moon.position.set(-halfW * 0.6, 14.6, -11);
-  g.add(moon);
+  sky.position.set(0, 9, -12);
+  g.add(sky);
 
   const starPos = [];
   for (let i = 0; i < 140; i++) {
-    starPos.push((Math.random() * 2 - 1) * halfW * 1.15, 10.5 + Math.random() * 8.5, -11);
+    const sx = (Math.random() * 2 - 1) * halfW * 1.15;
+    const sy = 10.5 + Math.random() * 8.5;
+    // Keep stars off the moon's face.
+    if (Math.hypot(sx - moonX, sy - moonY) < 2.4) continue;
+    starPos.push(sx, sy, -11);
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
