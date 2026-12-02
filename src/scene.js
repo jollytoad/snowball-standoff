@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -56,6 +57,89 @@ export function initScene(canvas) {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  // Vintage fuzz: a faint constant grain plus a slow hum bar all the
+  // time, and every few seconds a short random burst where bands of
+  // the picture slide sideways with chroma split and static - an old
+  // tube losing the signal for a beat. Runs at the low internal
+  // resolution, so the noise is chunky like the rest of the pixels.
+  const fuzzPass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      time: { value: 0 },
+      burst: { value: 0 },
+      seed: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      uniform float time;
+      uniform float burst;
+      uniform float seed;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      void main() {
+        vec2 uv = vUv;
+
+        // Horizontal bands a few rows tall; during a burst some of
+        // them slide sideways like a bad signal.
+        float band = floor(uv.y * 40.0);
+        float torn = step(1.0 - burst * 0.55, hash(vec2(band, seed)));
+        float shift = (hash(vec2(band, seed + 7.0)) - 0.5) * 0.2 * burst * torn;
+        uv.x = fract(uv.x + shift);
+
+        // Chroma split inside the torn bands.
+        float split = 0.007 * burst * torn;
+        vec3 col;
+        col.r = texture2D(tDiffuse, uv + vec2(split, 0.0)).r;
+        col.g = texture2D(tDiffuse, uv).g;
+        col.b = texture2D(tDiffuse, uv - vec2(split, 0.0)).b;
+
+        // Static in the torn bands only - no constant grain.
+        float stat = hash(gl_FragCoord.xy * 1.37 + vec2(seed * 91.0, time * 61.0));
+        col = mix(col, vec3(stat * 0.9 + 0.05), burst * torn * 0.6);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  composer.addPass(fuzzPass);
+
+  // Burst scheduler: quiet for a random stretch, then a short spike
+  // that decays. Exposed as glitch.update(dt) for the main loop.
+  // Note: the pass clones its uniforms, so drive fuzzPass.uniforms.
+  const fuzz = {
+    t: 0, next: 3 + Math.random() * 6, dur: 0, dur0: 1, seed: 0,
+    update(dt) {
+      fuzz.t += dt;
+      const u = fuzzPass.uniforms;
+      if (fuzz.dur > 0) {
+        fuzz.dur -= dt;
+        u.burst.value = Math.max(0, fuzz.dur / fuzz.dur0);
+      } else {
+        u.burst.value = 0;
+        fuzz.next -= dt;
+        if (fuzz.next <= 0) {
+          fuzz.dur0 = 0.12 + Math.random() * 0.25;
+          fuzz.dur = fuzz.dur0;
+          fuzz.seed = Math.random() * 100;
+          fuzz.next = 5 + Math.random() * 9;
+        }
+      }
+      u.time.value = fuzz.t;
+      u.seed.value = fuzz.seed;
+    },
+  };
+
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     const s = pixelScale(w);
@@ -79,7 +163,7 @@ export function initScene(canvas) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { renderer, scene, camera, composer };
+  return { renderer, scene, camera, composer, glitch: fuzz };
 }
 
 // Three layers of falling snow: far haze, mid flakes, and a few big

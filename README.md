@@ -40,7 +40,7 @@ crumbles away.
 ## Rules
 
 - 90 seconds. Each clean snowball hit scores 1 point.
-- Most points wins. A tie goes to sudden-death overtime: first hit wins.
+- Most points wins. A tie goes to sudden death: first hit wins.
 - A hit knocks the victim down and stuns them briefly.
 - Santa's sleigh makes a fly-past every 10-15 seconds and drops
   1-3 gifts. Walk over one to catch a random power-up (3 seconds):

@@ -7,7 +7,7 @@ import { AudioEngine } from './audio.js';
 import { Santa } from './santa.js';
 
 const canvas = document.getElementById('game');
-const { renderer, scene, camera, composer } = initScene(canvas);
+const { renderer, scene, camera, composer, glitch } = initScene(canvas);
 
 const ui = {
   hud: document.getElementById('hud'),
@@ -150,6 +150,7 @@ function step(dt) {
   particles.update(dt);
   arena.animate(S.time, dt);
   santa.update(dt);
+  glitch.update(dt);
 
   S.shake = Math.max(0, S.shake - dt * 2.2);
   const sh = S.shake * S.shake * 0.6;
@@ -326,8 +327,8 @@ function simulate(dt) {
     if (S.timer <= 0) {
       if (S.scores[0] === S.scores[1]) {
         S.mode = 'overtime';
-        ui.msg.textContent = 'OVERTIME!';
-        ui.timer.textContent = 'OT';
+        ui.msg.textContent = 'SUDDEN DEATH!';
+        ui.timer.textContent = 'SD';
         audio.beep(3);
         // Sudden death stays pure: no presents, no active powers.
         clearPresents();
