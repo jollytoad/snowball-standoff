@@ -56,7 +56,18 @@ crumbles away.
   **Coal** empties your snow, pushed ball included; **Gold** tops
   you up to full. One power-up at a time; a new one replaces the
   old. Power-ups are off during sudden death.
+- **Ice Rink** turns the whole floor to ice for 12 seconds: everyone
+  slides. Rare one-shots (about 1 in 10 each): **Coal** empties your
+  snow, pushed ball included; **Gold** tops you up to full. One
+  power-up at a time; a new one replaces the old. Power-ups are off
+  during sudden death.
 - Press M to toggle music.
+
+On a touch device the game goes fullscreen and shows a diamond pad
+per player at the top corners: hold the side buttons to move, tap
+the bottom button to crouch (you stay crouched until you press
+throw), and hold the top button to charge a throw (release to
+throw). The pads behave exactly like the keyboard keys.
 
 ## Tuning
 

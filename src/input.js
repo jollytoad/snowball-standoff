@@ -30,6 +30,10 @@ export class Input {
       l: false, r: false,
       pickHeld: false, pickPressed: false,
       a: false, aPressed: false,
+      // Touch pad state, merged below with the keyboard state.
+      tL: false, tR: false,
+      tPickPressed: false,
+      tAct: false, tActPressed: false,
     }));
 
     window.addEventListener('keydown', (e) => {
@@ -58,30 +62,91 @@ export class Input {
     });
 
     window.addEventListener('blur', () => this.reset());
+    this.initTouch(onAnyKey);
+  }
+
+  // Touch pads: a diamond of four buttons per player, wired to the
+  // same per-player state as the keyboard so the game code cannot
+  // tell the difference. Crouch is held (release stands up), throw
+  // is held to charge (release throws).
+  initTouch(onAnyKey) {
+    const coarse = window.matchMedia
+      && matchMedia('(pointer: coarse)').matches;
+    if (coarse) document.body.classList.add('touch');
+
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      onAnyKey('TouchStart');
+      if (document.body.classList.contains('touch')) return;
+      document.body.classList.add('touch');
+      // Fullscreen and landscape lock: best effort, browser support
+      // varies (iOS does neither, Android grants both on gesture).
+      const el = document.documentElement;
+      try {
+        const fs = el.requestFullscreen?.();
+        fs?.catch?.(() => {});
+        screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+      } catch {}
+    });
+
+    for (const btn of document.querySelectorAll('.tbtn')) {
+      const pad = btn.closest('.pad');
+      if (!pad) continue;
+      const pi = pad.classList.contains('p1pad') ? 0 : 1;
+      const kind = btn.dataset.k;
+      const p = this.players[pi];
+      const press = () => {
+        if (kind === 'left') p.tL = true;
+        else if (kind === 'right') p.tR = true;
+        else if (kind === 'pick') p.tPickPressed = true;
+        else if (kind === 'act') { p.tAct = true; p.tActPressed = true; }
+        btn.classList.add('on');
+        onAnyKey('Touch');
+      };
+      const release = () => {
+        if (kind === 'left') p.tL = false;
+        else if (kind === 'right') p.tR = false;
+        else if (kind === 'act') p.tAct = false;
+        btn.classList.remove('on');
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        // Capture so a finger that slides off the button still
+        // releases exactly where it pressed.
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        press();
+      });
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+    }
   }
 
   axis(i) {
     const p = this.players[i];
-    return (p.r ? 1 : 0) - (p.l ? 1 : 0);
+    return ((p.r || p.tR) ? 1 : 0) - ((p.l || p.tL) ? 1 : 0);
   }
 
   pickHeld(i) {
-    return this.players[i].pickHeld;
+    const p = this.players[i];
+    return p.pickHeld;
   }
 
   consumePickPress(i) {
     const p = this.players[i];
     if (p.pickPressed) { p.pickPressed = false; return true; }
+    if (p.tPickPressed) { p.tPickPressed = false; return true; }
     return false;
   }
 
   actHeld(i) {
-    return this.players[i].a;
+    const p = this.players[i];
+    return p.a || p.tAct;
   }
 
   consumeActPress(i) {
     const p = this.players[i];
     if (p.aPressed) { p.aPressed = false; return true; }
+    if (p.tActPressed) { p.tActPressed = false; return true; }
     return false;
   }
 
@@ -90,6 +155,9 @@ export class Input {
       p.l = false; p.r = false;
       p.pickHeld = false; p.pickPressed = false;
       p.a = false; p.aPressed = false;
+      p.tL = false; p.tR = false;
+      p.tPickPressed = false;
+      p.tAct = false; p.tActPressed = false;
     }
   }
 }

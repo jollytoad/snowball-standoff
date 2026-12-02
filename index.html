@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Snowball Standoff</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,23 +30,53 @@
 <div id="tag1" class="ptag p1 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
 <div id="tag2" class="ptag p2 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
 
+<!-- Touch pads: a diamond of buttons per player over the sky, away
+     from the full-width play area. Shown once a touch is seen. -->
+<div id="pads">
+  <div class="pad p1pad">
+    <div class="tbtn up" data-k="act"><svg viewBox="0 0 10 10"><path d="M1 7 L5 2 L9 7 Z"/></svg></div>
+    <div class="tbtn left" data-k="left"><svg viewBox="0 0 10 10"><path d="M7 1 L2 5 L7 9 Z"/></svg></div>
+    <div class="tbtn right" data-k="right"><svg viewBox="0 0 10 10"><path d="M3 1 L8 5 L3 9 Z"/></svg></div>
+    <div class="tbtn down" data-k="pick"><svg viewBox="0 0 10 10"><path d="M1 3 L9 3 L5 8 Z"/></svg></div>
+  </div>
+  <div class="pad p2pad">
+    <div class="tbtn up" data-k="act"><svg viewBox="0 0 10 10"><path d="M1 7 L5 2 L9 7 Z"/></svg></div>
+    <div class="tbtn left" data-k="left"><svg viewBox="0 0 10 10"><path d="M7 1 L2 5 L7 9 Z"/></svg></div>
+    <div class="tbtn right" data-k="right"><svg viewBox="0 0 10 10"><path d="M3 1 L8 5 L3 9 Z"/></svg></div>
+    <div class="tbtn down" data-k="pick"><svg viewBox="0 0 10 10"><path d="M1 3 L9 3 L5 8 Z"/></svg></div>
+  </div>
+</div>
+
+<div id="rotate">
+  <div class="rtitle">ROTATE YOUR PHONE</div>
+  <div class="rsub">THIS GAME PLAYS IN LANDSCAPE</div>
+</div>
+
 <div id="crt"></div>
 
 <div id="menu" class="overlay">
   <h1>SNOWBALL<br>STANDOFF</h1>
   <div class="sub">A CHRISTMAS SNOW FIGHT</div>
   <div class="controls">
-    <div><span class="p1c">PLAYER 1</span>&nbsp; <kbd>A</kbd><kbd>D</kbd> move &nbsp; <kbd>S</kbd> crouch &nbsp; <kbd>W</kbd> throw</div>
-    <div><span class="p2c">PLAYER 2</span>&nbsp; <kbd>J</kbd><kbd>L</kbd> move &nbsp; <kbd>K</kbd> crouch &nbsp; <kbd>I</kbd> throw</div>
-    <div class="mkbd"><kbd>M</kbd> music</div>
+    <div class="kbdlegend"><span class="p1c">PLAYER 1</span>&nbsp; <kbd>A</kbd><kbd>D</kbd> move &nbsp; <kbd>S</kbd> crouch &nbsp; <kbd>W</kbd> throw</div>
+    <div class="kbdlegend"><span class="p2c">PLAYER 2</span>&nbsp; <kbd>J</kbd><kbd>L</kbd> move &nbsp; <kbd>K</kbd> crouch &nbsp; <kbd>I</kbd> throw</div>
+    <div class="mkbd kbdlegend"><kbd>M</kbd> music</div>
+    <div class="touchlegend"><span class="p1c">PLAYER 1</span> LEFT PAD &nbsp;&nbsp; <span class="p2c">PLAYER 2</span> RIGHT PAD</div>
+    <div class="touchlegend tsub">&#9664; &#9654; move &nbsp; &#9660; crouch &nbsp; &#9650; hold to throw</div>
   </div>
-  <div class="blink">PRESS ANY KEY</div>
+  <div class="blink">
+    <span class="kbdlegend">PRESS ANY KEY</span>
+    <span class="touchlegend">TAP TO PLAY</span>
+  </div>
 </div>
 
 <div id="end" class="overlay hidden">
   <div id="winner"></div>
   <div id="finalscore"></div>
-  <div class="blink">PRESS ANY KEY FOR A REMATCH</div>
+  <div class="blink">
+    <span class="kbdlegend">PRESS ANY KEY FOR A REMATCH</span>
+    <span class="touchlegend">TAP FOR A REMATCH</span>
+  </div>
 </div>
 
 <script type="module" src="src/main.js"></script>
