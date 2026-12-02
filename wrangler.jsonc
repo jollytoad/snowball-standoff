@@ -1,0 +1,12 @@
+// Cloudflare deploy config: static assets served by a Workers asset
+// pipeline, routed to the custom domain. Deploy with ./deploy.sh.
+{
+  "name": "snowball",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": ".tmp/dist"
+  },
+  "routes": [
+    { "pattern": "snowball.gubbins.app", "custom_domain": true }
+  ]
+}

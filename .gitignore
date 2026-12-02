@@ -1,2 +1,4 @@
 .tmp/
 .DS_Store
+.wrangler/
+skills-lock.json

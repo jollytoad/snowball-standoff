@@ -29,6 +29,11 @@ Snowball Standoff: two-player one-keyboard snowball fight. Plain HTML + Three.js
 - GLSL: `active` is a reserved word; duplicate variable names in one shader fail silently to break — a `band` collision has bitten before.
 - The arena is an orthographic side view; the moon/haze/night gradient is baked into the sky backdrop plane in `src/arena.js`, not overlay quads (overlays caused AO seams).
 
+## Deploying
+
+- `./deploy.sh` stages the site into `.tmp/dist` (only `index.html`, `style.css`, `src/`) and runs `wrangler deploy`. Live at https://snowball.gubbins.app; domain and DNS are managed by the `routes` entry in `wrangler.jsonc`.
+- Wrangler auth is a stored OAuth token (`wrangler login`); re-run it only if deploys fail with auth errors.
+
 ## Workflow
 
 - Do not commit without the user explicitly saying "commit"; leave changes uncommitted otherwise.
