@@ -239,4 +239,11 @@ export class AudioEngine {
     this.noise({ dur: 0.2, vol: 0.12, freq: 1200 });
     this.tone({ f0: 300, f1: 700, dur: 0.15, type: 'triangle', vol: 0.1, when: 0.05 });
   }
+
+  // Coal: a dull crunch and a sad descending drone.
+  coal() {
+    this.noise({ dur: 0.25, vol: 0.14, freq: 300 });
+    this.tone({ f0: 220, f1: 110, dur: 0.5, type: 'square', vol: 0.09, when: 0.08 });
+    this.tone({ f0: 165, f1: 82, dur: 0.6, type: 'triangle', vol: 0.09, when: 0.2 });
+  }
 }

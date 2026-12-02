@@ -46,8 +46,10 @@ crumbles away.
   1-3 gifts. Walk over one to catch a random power-up (3 seconds):
   **Triple Throw** (three-ball spread), **Shield** (hits do nothing)
   or **Freeze** (your opponent is locked down until thawed by a hit).
-  One power-up at a time; a new one replaces the old. Power-ups are
-  off during sudden death.
+  The fourth possibility is a rare lump of **Coal** (about 1 in 10
+  presents): you lose all your snow, pushed ball included. One
+  power-up at a time; a new one replaces the old. Power-ups are off
+  during sudden death.
 - Press M to toggle music.
 
 ## Tuning

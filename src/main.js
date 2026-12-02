@@ -354,15 +354,30 @@ function clearPresents() {
   presents.length = 0;
 }
 
-// Random contents, decided at pickup. A new power-up replaces the old.
+// Random contents, decided at pickup. A new power-up replaces the
+// old. Coal is the rare sting: roughly one present in ten empties
+// your snow supply, pushed ball included.
+const COAL_ODDS = 0.1;
+
 function catchPresent(p, pr) {
-  const types = ['triple', 'shield', 'freeze'];
-  const type = types[(Math.random() * types.length) | 0];
-  p.effect = type;
-  p.effectT = RULES.powerTime;
+  const powers = ['triple', 'shield', 'freeze'];
+  const type = Math.random() < COAL_ODDS
+    ? 'coal'
+    : powers[(Math.random() * powers.length) | 0];
   audio.pickup();
-  if (type === 'freeze') audio.freezeSfx();
-  popIcon(pr.x, pr.y + 0.8, type);
+  if (type === 'coal') {
+    p.snow = 0;
+    p.pushSnow = 0;
+    p.removePushBall();
+    audio.coal();
+    popIcon(pr.x, pr.y + 0.8, type);
+    particles.burst(pr.x, 0.6, 0x3a3a44, 8, 3);
+  } else {
+    p.effect = type;
+    p.effectT = RULES.powerTime;
+    if (type === 'freeze') audio.freezeSfx();
+    popIcon(pr.x, pr.y + 0.8, type);
+  }
   particles.burst(pr.x, 0.6, 0xffffff, 8, 3);
   pr.dispose();
 }
@@ -371,6 +386,7 @@ const ICONS = {
   triple: `<svg viewBox="0 0 40 24"><g fill="#fff"><circle cx="8" cy="17" r="5"/><circle cx="20" cy="9" r="6"/><circle cx="32" cy="17" r="5"/></g></svg>`,
   shield: `<svg viewBox="0 0 24 28"><path fill="#ffd75e" stroke="#fff" stroke-width="1.5" d="M12 1.5 L22 5.5 V13 C22 21 17 25.5 12 27 C7 25.5 2 21 2 13 V5.5 Z"/></svg>`,
   freeze: `<svg viewBox="0 0 24 28"><g stroke="#bfe8ff" stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="26"/><line x1="3" y1="7" x2="21" y2="21"/><line x1="21" y1="7" x2="3" y2="21"/></g></svg>`,
+  coal: `<svg viewBox="0 0 24 28"><path fill="#26262e" stroke="#565664" stroke-width="1.5" d="M5 16 L4 10 L9 5 L16 4 L20 9 L19 15 L15 20 L9 20 Z"/><path stroke="#6a6a7a" stroke-width="1.2" d="M8 10 L12 13 M14 8 L13 14"/></svg>`,
 };
 
 // The won power-up briefly jumps out of the box for both to see.
