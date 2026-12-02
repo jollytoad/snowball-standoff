@@ -14,16 +14,15 @@ const ui = {
   timer: document.getElementById('timer'),
   msg: document.getElementById('msg'),
   score: [document.getElementById('score1'), document.getElementById('score2')],
-  tags: [document.getElementById('tag1'), document.getElementById('tag2')],
+  snow: [document.getElementById('snow1'), document.getElementById('snow2')],
   menu: document.getElementById('menu'),
   end: document.getElementById('end'),
   winner: document.getElementById('winner'),
   finalscore: document.getElementById('finalscore'),
 };
 
-for (const tag of ui.tags) {
-  const d = tag.querySelector('.dots');
-  for (let i = 0; i < RULES.maxSnow; i++) d.appendChild(document.createElement('i'));
+for (const s of ui.snow) {
+  for (let i = 0; i < RULES.maxSnow; i++) s.appendChild(document.createElement('i'));
 }
 
 const snowfall = createSnowfall();
@@ -107,7 +106,6 @@ function startMatch() {
   ui.menu.classList.add('hidden');
   ui.end.classList.add('hidden');
   ui.hud.classList.remove('hidden');
-  ui.tags.forEach(t => t.classList.remove('hidden'));
   ui.score[0].textContent = '0';
   ui.score[1].textContent = '0';
   ui.timer.textContent = fmt(RULES.duration);
@@ -134,7 +132,6 @@ function endMatch(winner) {
   ui.finalscore.textContent = `${S.scores[0]} - ${S.scores[1]}`;
   ui.end.classList.remove('hidden');
   ui.hud.classList.add('hidden');
-  ui.tags.forEach(t => t.classList.add('hidden'));
 }
 
 // ---------- main loop ----------
@@ -161,10 +158,12 @@ function step(dt) {
   camera.position.x = (Math.random() * 2 - 1) * sh;
   camera.position.y = 9 + (Math.random() * 2 - 1) * sh;
 
+  // Previews only exist during play; simulate() re-shows them.
+  hideTraj();
+
   if (S.mode === 'menu' || S.mode === 'end') {
     if (S.mode === 'end') S.endLock -= dt;
     for (const p of players) p.update(dt, 0, bounds());
-    updateTags();
     return;
   }
 
@@ -179,7 +178,6 @@ function step(dt) {
     }
     if (S.cd <= 0) { S.mode = 'play'; ui.msg.textContent = ''; }
     for (const p of players) p.update(dt, 0, bounds());
-    updateTags();
     return;
   }
 
@@ -285,6 +283,15 @@ function simulate(dt) {
   }
   for (const c of covers) c.update(dt);
 
+  // Throw previews: trace the arc each charging player will send.
+  // The preview matches the middle ball of a triple spread.
+  for (let i = 0; i < 2; i++) {
+    const p = players[i];
+    if (p.charging && p.snow >= 1 && p.stun <= 0) {
+      showTraj(i, p);
+    }
+  }
+
   // Snowballs.
   for (let bi = balls.length - 1; bi >= 0; bi--) {
     const ball = balls[bi];
@@ -356,7 +363,6 @@ function simulate(dt) {
   }
 
   updateHUD();
-  updateTags();
 }
 
 // ---------- actions ----------
@@ -472,8 +478,8 @@ function throwBall(p, charge) {
     const ball = new Snowball(scene, p);
     ball.x = p.x + p.face * 0.65;
     ball.y = p.y + 1.2;
-    ball.vx = p.face * (10 + 15 * charge) * (spread ? [1, 0.92, 1.08][k] : 1);
-    ball.vy = 5.5 + 7 * charge + (spread ? [0, 2.4, -2.4][k] : 0);
+    ball.vx = p.face * (RULES.throwSpeed + RULES.throwSpeedCharge * charge) * (spread ? [1, 0.92, 1.08][k] : 1);
+    ball.vy = RULES.throwArc + RULES.throwArcCharge * charge + (spread ? [0, 2.4, -2.4][k] : 0);
     ball.mesh.position.set(ball.x, ball.y, 0);
     balls.push(ball);
   }
@@ -529,6 +535,58 @@ function splat(ball) {
   particles.burst(ball.x, 0.2, 0xffffff, 5, 2);
 }
 
+// ---------- throw preview ----------
+
+// Trajectory dots live in HUD space (projected from world space) so
+// they stay crisp and readable - small in-scene markers drown in the
+// ambient occlusion and falling snow. Same physics as throwBall.
+const TDOTS = 16;
+
+function makeTrajDots() {
+  const dots = [];
+  for (let i = 0; i < TDOTS; i++) {
+    const d = document.createElement('div');
+    d.className = 'tdot';
+    d.style.display = 'none';
+    document.body.appendChild(d);
+    dots.push(d);
+  }
+  return dots;
+}
+
+const traj = [makeTrajDots(), makeTrajDots()];
+
+function showTraj(i, p) {
+  const dots = traj[i];
+  const vx = p.face * (RULES.throwSpeed + RULES.throwSpeedCharge * p.charge);
+  let px = p.x + p.face * 0.65, py = p.y + 1.2;
+  let vy = RULES.throwArc + RULES.throwArcCharge * p.charge;
+  const dt = 0.09;
+  // Full charge: the trail blinks - release now.
+  const blink = p.charge >= 0.995 && Math.floor(S.time * 8) % 2 === 0 ? 0.35 : 1;
+  for (let k = 0; k < TDOTS; k++) {
+    vy -= RULES.gravity * dt;
+    px += vx * dt;
+    py += vy * dt;
+    const d = dots[k];
+    if (py < RULES.ballRadius) { d.style.display = 'none'; continue; }
+    proj.set(px, py, 0).project(camera);
+    d.style.display = 'block';
+    d.style.transform =
+      `translate(${((proj.x * 0.5 + 0.5) * innerWidth - 6).toFixed(1)}px,` +
+      ` ${((-proj.y * 0.5 + 0.5) * innerHeight - 6).toFixed(1)}px)`;
+    d.style.opacity = ((0.9 - k * 0.035) * blink).toFixed(2);
+  }
+}
+
+function hideTraj() {
+  for (const dots of traj) {
+    for (const d of dots) {
+      if (d.style.display !== 'none') d.style.display = 'none';
+    }
+  }
+}
+
 // ---------- HUD ----------
 
 function fmt(s) {
@@ -545,24 +603,12 @@ function updateHUD() {
   }
   for (let i = 0; i < 2; i++) {
     const p = players[i];
-    const tag = ui.tags[i];
-    const dots = tag.querySelectorAll('.dots i');
+    const dots = ui.snow[i].querySelectorAll('i');
     dots.forEach((d, di) => d.classList.toggle('on', di < p.snow));
-    tag.querySelector('.charge').style.width = `${p.charge * 100}%`;
   }
 }
 
 const proj = new THREE.Vector3();
-
-function updateTags() {
-  for (let i = 0; i < 2; i++) {
-    const p = players[i];
-    proj.set(p.x, p.y + 2.7, 0).project(camera);
-    const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
-    const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
-    ui.tags[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-  }
-}
 
 players[0].reset(-playHalf() * 0.72, 1);
 players[1].reset(playHalf() * 0.72, -1);

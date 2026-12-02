@@ -69,19 +69,49 @@ body {
   z-index: 5;
 }
 
-.score {
+.scorewrap {
   position: absolute;
   top: calc(var(--tube-inset) + 16px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.scorewrap.p1 { left: calc(var(--tube-inset) + 22px); }
+.scorewrap.p2 { right: calc(var(--tube-inset) + 22px); }
+
+.score {
   font-size: 30px;
   text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
 }
-.score.p1 { left: calc(var(--tube-inset) + 22px); color: #ff6b64; }
-.score.p2 { right: calc(var(--tube-inset) + 22px); color: #5aff8f; }
+.score.p1 { color: #ff6b64; }
+.score.p2 { color: #5aff8f; }
 .score.flash { animation: pop 0.35s; }
 @keyframes pop {
   0%   { transform: scale(1); }
   40%  { transform: scale(1.7); }
   100% { transform: scale(1); }
+}
+
+/* Snow supply: a row of little snowballs next to the score. The
+   balls overlap to keep the row compact, and are stepped pixel
+   circles (7px-art clip paths) in keeping with the retro look. */
+.snow {
+  display: flex;
+}
+.snow i {
+  width: 22px;
+  height: 22px;
+  background: rgba(244, 248, 255, 0.18);
+  clip-path: polygon(28.57% 0, 71.43% 0, 71.43% 14.29%, 85.71% 14.29%,
+    85.71% 28.57%, 100% 28.57%, 100% 71.43%, 85.71% 71.43%,
+    85.71% 85.71%, 71.43% 85.71%, 71.43% 100%, 28.57% 100%,
+    28.57% 85.71%, 14.29% 85.71%, 14.29% 71.43%, 0 71.43%,
+    0 28.57%, 14.29% 28.57%, 14.29% 14.29%, 28.57% 14.29%);
+}
+.snow i + i { margin-left: -8px; }
+.snow i.on {
+  background: #f4f8ff;
+  box-shadow: inset -5px -5px 0 #b0c8e4;
 }
 
 #timer {
@@ -109,43 +139,6 @@ body {
   text-shadow: 4px 4px 0 rgba(15, 20, 60, 0.85);
 }
 
-/* ---------- Player tags (snow dots + charge bar) ---------- */
-
-.ptag {
-  position: fixed;
-  left: 0;
-  top: 0;
-  margin-left: -60px;
-  width: 120px;
-  z-index: 6;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-
-.dots { display: flex; gap: 3px; }
-.dots i {
-  width: 6px;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.16);
-}
-.ptag.p1 .dots i.on { background: #ff6b64; }
-.ptag.p2 .dots i.on { background: #5aff8f; }
-
-.chargewrap {
-  width: 72px;
-  height: 9px;
-  border: 2px solid rgba(255, 255, 255, 0.55);
-  background: rgba(0, 0, 0, 0.4);
-}
-.charge {
-  height: 100%;
-  width: 0%;
-  background: #ffe08a;
-}
-
 /* ---------- Power-up icon pop ---------- */
 
 .pop {
@@ -163,6 +156,26 @@ body {
   25%  { transform: translate(-50%, -16px) scale(1.25); opacity: 1; }
   60%  { transform: translate(-50%, -28px) scale(1); opacity: 1; }
   100% { transform: translate(-50%, -44px) scale(0.9); opacity: 0; }
+}
+
+/* ---------- Throw preview dots ---------- */
+
+/* HUD-space pixel puffs tracing a charged throw's arc. */
+.tdot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 15;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  background: #9fd8ff;
+  clip-path: polygon(28.57% 0, 71.43% 0, 71.43% 14.29%, 85.71% 14.29%,
+    85.71% 28.57%, 100% 28.57%, 100% 71.43%, 85.71% 71.43%,
+    85.71% 85.71%, 71.43% 85.71%, 71.43% 100%, 28.57% 100%,
+    28.57% 85.71%, 14.29% 85.71%, 14.29% 71.43%, 0 71.43%,
+    0 28.57%, 14.29% 28.57%, 14.29% 14.29%, 28.57% 14.29%);
+  will-change: transform;
 }
 
 /* ---------- Overlays ---------- */

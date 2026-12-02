@@ -21,14 +21,11 @@
 <canvas id="game"></canvas>
 
 <div id="hud" class="hidden">
-  <div class="score p1" id="score1">0</div>
-  <div class="score p2" id="score2">0</div>
+  <div class="scorewrap p1"><div class="score p1" id="score1">0</div><div class="snow" id="snow1"></div></div>
+  <div class="scorewrap p2"><div class="snow" id="snow2"></div><div class="score p2" id="score2">0</div></div>
   <div id="timer">1:30</div>
   <div id="msg"></div>
 </div>
-
-<div id="tag1" class="ptag p1 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
-<div id="tag2" class="ptag p2 hidden"><div class="dots"></div><div class="chargewrap"><div class="charge"></div></div></div>
 
 <!-- Touch pads: a diamond of buttons per player over the sky, away
      from the full-width play area. Shown once a touch is seen. -->

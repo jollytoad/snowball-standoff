@@ -36,6 +36,8 @@ Pick (tap): crouch. You stay crouched until you press throw.
   and the ball settles into a snowman (6+ snow) — all or nothing.
 
 Throw (press and hold while standing): charge, release to throw.
+While charging, a dotted arc previews where the ball will fly; it
+blinks at full charge.
 Crouching ducks your hitbox under high throws, but low throws and
 arcs landing on you still connect.
 

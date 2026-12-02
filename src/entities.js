@@ -15,6 +15,11 @@ export const RULES = {
   chargeTime: 0.9,     // seconds of hold for a full-power throw
   maxCovers: 4,        // structures per player
   ballRadius: 0.3,
+  // Throw velocity: vx = throwSpeed + charge * throwSpeedCharge
+  // (times facing), vy = throwArc + charge * throwArcCharge. The
+  // trajectory preview mirrors these exactly.
+  throwSpeed: 10, throwSpeedCharge: 15,
+  throwArc: 5.5, throwArcCharge: 7,
   powerTime: 8,        // power-up effect length in seconds
   freezeTime: 2,       // freeze holds for less: it is total lock
   rinkTime: 12,        // the ice rink stays frozen a long while
