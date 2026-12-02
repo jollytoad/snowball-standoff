@@ -163,13 +163,6 @@ body {
 .controls .p1c { color: #ff6b64; }
 .controls .p2c { color: #5aff8f; }
 
-.rules {
-  margin-top: 14px;
-  font-size: clamp(8px, 1.1vw, 10px);
-  color: #8a95c0;
-  line-height: 2.2;
-}
-
 .blink {
   font-size: clamp(10px, 1.5vw, 14px);
   color: #fff;
