@@ -1,9 +1,9 @@
 // Two players on one keyboard.
-// P1: A / D move, S pick / build, W throw.
-// P2: arrow keys move, Down pick / build, Up throw.
+// P1: A / D move, S crouch, W throw.
+// P2: J / L move, K crouch, I throw.
 const KEYMAPS = [
   { left: 'KeyA', right: 'KeyD', pick: 'KeyS', act: 'KeyW' },
-  { left: 'ArrowLeft', right: 'ArrowRight', pick: 'ArrowDown', act: 'ArrowUp' },
+  { left: 'KeyJ', right: 'KeyL', pick: 'KeyK', act: 'KeyI' },
 ];
 
 const PREVENT = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);

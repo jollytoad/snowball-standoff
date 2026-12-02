@@ -18,10 +18,10 @@ Three.js and the pixel font load from a CDN, so the first load needs internet.
 
 ## Controls
 
-| Player   | Move left | Move right | Pick / build | Throw |
-| -------- | --------- | ---------- | ------------ | ----- |
-| Player 1 | A         | D          | S            | W     |
-| Player 2 | ◀         | ▶          | ▼            | ▲     |
+| Player   | Move left | Move right | Crouch | Throw |
+| -------- | --------- | ---------- | ------ | ----- |
+| Player 1 | A         | D          | S      | W     |
+| Player 2 | J         | L          | K      | I     |
 
 Pick (tap): crouch. You stay crouched until you press throw.
 
@@ -34,8 +34,8 @@ Throw (press and hold while standing): charge, release to throw.
 Crouching ducks your hitbox under high throws, but low throws and
 arcs landing on you still connect.
 
-The pick key crouches. Walls take 3 hits, snowmen take 5. Broken
-cover returns some snow to the nearest pile.
+The crouch key crouches. Snowmen take 5 hits; broken cover just
+crumbles away.
 
 ## Rules
 
