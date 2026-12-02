@@ -15,6 +15,8 @@ export const RULES = {
   chargeTime: 0.9,     // seconds of hold for a full-power throw
   maxCovers: 4,        // structures per player
   ballRadius: 0.3,
+  powerTime: 3,        // power-up effect length in seconds
+  presentLife: 2,      // seconds a landed present waits before vanishing
 };
 
 // Soft fake contact shadows, drawn on the back wall. A projected
@@ -74,6 +76,9 @@ export class Player {
     this.pushSnow = 0;
     this.pushX = x;
     this.pushBall = null;
+    this.effect = null;   // 'triple' | 'shield' | 'freeze' | null
+    this.effectT = 0;
+    this.frozen = false;  // set by main: the opponent froze you
     this.build();
     scene.add(this.group);
     this.blob = makeBlob(1.9, 0.62, 0.55);
@@ -92,6 +97,8 @@ export class Player {
     this.swing = 0; this.walkT = 0;
     this.crouched = false; this.crouchV = 0;
     this.pushSnow = 0; this.pushX = x;
+    this.effect = null; this.effectT = 0;
+    this.frozen = false;
     this.removePushBall();
     this.group.visible = true;
     this.visual.rotation.z = 0;
@@ -180,11 +187,50 @@ export class Player {
     this.armR.add(this.handBall);
 
     this.visual.add(this.legL, this.legR, body, belt, head, eyeL, eyeR, nose, brim, hat, pompom, scarf, this.armL, this.armR);
+
+    // Power-up visuals. One shell serves shield and freeze with a
+    // material swap; crystals and orbiting balls read at retro scale.
+    const shellGeo = new THREE.SphereGeometry(0.95, 16, 12);
+    this.shell = new THREE.Mesh(shellGeo, new THREE.MeshStandardMaterial({
+      color: 0xffd75e, emissive: 0xffd75e, emissiveIntensity: 0.7,
+      transparent: true, opacity: 0.2, depthWrite: false, roughness: 0.4,
+    }));
+    this.shell.position.y = 1.0;
+    this.shell.visible = false;
+    this.crystals = new THREE.Group();
+    const crystalGeo = new THREE.OctahedronGeometry(0.13);
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: 0xbfe8ff, emissive: 0x9fd8ff, emissiveIntensity: 0.9, roughness: 0.3,
+    });
+    for (const [cx, cy, cz] of [[-0.32, 1.5, 0.1], [0.32, 1.52, 0.1], [0, 1.95, 0]]) {
+      const cr = new THREE.Mesh(crystalGeo, crystalMat);
+      cr.position.set(cx, cy, cz);
+      cr.scale.set(0.7, 1.3, 0.7);
+      this.crystals.add(cr);
+    }
+    this.crystals.visible = false;
+    this.orbs = new THREE.Group();
+    const orbGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0xbfd8ff, emissiveIntensity: 0.8, roughness: 0.4,
+    });
+    for (let i = 0; i < 3; i++) {
+      const orb = new THREE.Mesh(orbGeo, orbMat);
+      orb.position.set(Math.cos((i / 3) * Math.PI * 2) * 0.85, 0, Math.sin((i / 3) * Math.PI * 2) * 0.85);
+      this.orbs.add(orb);
+    }
+    this.orbs.position.y = 1.1;
+    this.orbs.visible = false;
+    this.group.add(this.shell, this.crystals, this.orbs);
   }
 
   update(dt, axis, bounds) {
     this.stun = Math.max(0, this.stun - dt);
     this.invuln = Math.max(0, this.invuln - dt);
+    if (this.effectT > 0) {
+      this.effectT -= dt;
+      if (this.effectT <= 0) { this.effectT = 0; this.effect = null; }
+    }
     if (this.charging) this.charge = Math.min(1, this.charge + dt / RULES.chargeTime);
 
     if (this.stun <= 0) {
@@ -248,6 +294,21 @@ export class Player {
     this.blob.material.opacity = 0.55 * airK;
 
     g.visible = !(this.invuln > 0 && Math.floor(this.invuln * 16) % 2 === 0);
+
+    // Power-up dressing.
+    const shieldOn = this.effect === 'shield';
+    const iceOn = this.frozen;
+    this.shell.visible = shieldOn || iceOn;
+    if (this.shell.visible) {
+      const pulse = 1 + Math.sin(this.walkT * 6 + this.index * 2) * 0.04;
+      this.shell.scale.setScalar(pulse);
+      this.shell.material.color.setHex(shieldOn ? 0xffd75e : 0x9fd8ff);
+      this.shell.material.emissive.setHex(shieldOn ? 0xffd75e : 0x9fd8ff);
+      this.shell.material.opacity = shieldOn ? 0.2 : 0.34;
+    }
+    this.crystals.visible = iceOn;
+    this.orbs.visible = this.effect === 'triple';
+    if (this.orbs.visible) this.orbs.rotation.y += dt * 3.2;
   }
 
   // Crouching ducks the hitbox down, but a low throw still connects.
@@ -380,6 +441,89 @@ export class Cover {
   dispose(scene) {
     scene.remove(this.group);
     scene.remove(this.blob);
+  }
+}
+
+// A gift box Santa drops. Its color is random and carries no clue
+// about the power-up inside - contents are decided at pickup. It
+// falls, bounces, then bobs with a glow until a player walks over it.
+const presentColors = [0xd8433c, 0x2fae5a, 0x4166d8, 0xe8a13a, 0x9a4dd8];
+
+export class Present {
+  constructor(scene, x, y) {
+    this.scene = scene;
+    this.x = x;
+    this.y = y;
+    this.vy = 0;
+    this.rest = false;
+    this.life = 0;      // counts up while resting; dead at presentLife
+    this.dead = false;
+    this.t = Math.random() * 10;
+    const color = presentColors[(Math.random() * presentColors.length) | 0];
+    this.group = new THREE.Group();
+    const boxMat = new THREE.MeshStandardMaterial({
+      color, roughness: 0.7, emissive: color, emissiveIntensity: 0.3,
+    });
+    const ribbonMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f4f4, roughness: 0.6, emissive: 0x8a8a96, emissiveIntensity: 0.25,
+    });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.5), boxMat);
+    box.position.y = 0.2;
+    const ribV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.52), ribbonMat);
+    ribV.position.y = 0.2;
+    const ribH = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.42, 0.12), ribbonMat);
+    ribH.position.y = 0.2;
+    const bowGeo = new THREE.SphereGeometry(0.07, 8, 8);
+    const bowL = new THREE.Mesh(bowGeo, ribbonMat);
+    bowL.position.set(-0.06, 0.43, 0);
+    const bowR = new THREE.Mesh(bowGeo, ribbonMat);
+    bowR.position.set(0.06, 0.43, 0);
+    this.group.add(box, ribV, ribH, bowL, bowR);
+    this.group.position.set(x, y, 0);
+    scene.add(this.group);
+    this.blob = makeBlob(1.1, 0.35, 0.45);
+    scene.add(this.blob);
+  }
+
+  update(dt) {
+    this.t += dt;
+    if (!this.rest) {
+      this.vy -= RULES.gravity * dt;
+      this.y += this.vy * dt;
+      this.group.rotation.z += dt * 4;
+      if (this.y <= 0) {
+        this.y = 0;
+        if (Math.abs(this.vy) > 6) {
+          this.vy = -this.vy * 0.35;
+        } else {
+          this.vy = 0;
+          this.rest = true;
+          this.group.rotation.z = 0;
+        }
+      }
+      this.group.position.y = this.y;
+    } else {
+      this.life += dt;
+      if (this.life >= RULES.presentLife) {
+        this.dead = true;
+        this.group.visible = false;
+        return;
+      }
+      this.group.position.y = 0.05 + Math.abs(Math.sin(this.t * 3)) * 0.07;
+      this.group.scale.setScalar(1 + Math.sin(this.t * 5) * 0.05);
+      // Blink warning over the last stretch, like the post-hit grace.
+      const left = RULES.presentLife - this.life;
+      this.group.visible = left > 0.8 || Math.floor(this.t * 10) % 2 === 0;
+    }
+    const airK = Math.max(0.3, 1 - this.y / 6);
+    this.blob.position.set(this.x, 0.03, -1.42);
+    this.blob.scale.setScalar(airK);
+    this.blob.material.opacity = 0.45 * airK;
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    this.scene.remove(this.blob);
   }
 }
 

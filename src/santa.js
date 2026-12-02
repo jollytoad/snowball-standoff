@@ -3,8 +3,8 @@ import * as THREE from 'three';
 // Santa's sleigh makes a pass across the sky every 10-15 seconds, a
 // random direction each time. Real geometry in front of the sky
 // backdrop (z ~ -8), so the AO pass has nothing to seam on and the
-// bloom catches the lights. Power-up drops will hook in here later -
-// update() tracks the sleigh's world x while flying.
+// bloom catches the lights. While flying he drops 1-3 presents along
+// his path via the onDrop callback (main.js gates it by game mode).
 
 const CROSS_SPEED = 9.5;   // world units per second
 const GAP_MIN = 10;        // seconds between passes
@@ -173,6 +173,12 @@ export class Santa {
       const deer = this.deer[i];
       deer.position.y = Math.sin(this.t * 9 - i * 0.85) * 0.09;
     }
+    // Presents slip out of the sack at the scheduled moments.
+    this.flightT += dt;
+    while (this.drops.length && this.flightT >= this.drops[0]) {
+      this.drops.shift();
+      if (this.onDrop) this.onDrop(this.group.position.x, this.group.position.y);
+    }
     if (Math.abs(this.group.position.x) > margin) {
       this.group.visible = false;
       this.state = 'idle';
@@ -189,6 +195,16 @@ export class Santa {
     this.group.rotation.set(0, this.dir === 1 ? 0 : Math.PI, 0);
     this.group.visible = true;
     this.state = 'flying';
+    // 1-3 presents, dropped at random moments during the crossing.
+    const margin = halfW * 1.15 + 4;
+    this.flightT = 0;
+    this.flightDur = (2 * margin) / CROSS_SPEED;
+    const n = 1 + Math.floor(Math.random() * 3);
+    this.drops = [];
+    for (let i = 0; i < n; i++) {
+      this.drops.push(this.flightDur * (0.18 + Math.random() * 0.64));
+    }
+    this.drops.sort((a, b) => a - b);
     this.audio.jingle();
   }
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { initScene, createSnowfall } from './scene.js';
 import { buildArena } from './arena.js';
-import { Player, Snowball, Cover, Particles, RULES } from './entities.js';
+import { Player, Snowball, Cover, Present, Particles, RULES } from './entities.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Santa } from './santa.js';
@@ -33,6 +33,20 @@ const particles = new Particles(scene);
 const audio = new AudioEngine();
 const arena = buildArena(scene, scene.userData.halfW);
 const santa = new Santa(scene, audio);
+
+const presents = [];
+// Santa drops only once a match is actually running.
+santa.onDrop = (x, y) => {
+  if (S.mode !== 'play') return;
+  const half = playHalf();
+  let px = Math.max(-half + 0.5, Math.min(half - 0.5, x));
+  // Nudge away from presents already on the ground.
+  for (const pr of presents) {
+    if (Math.abs(pr.x - px) < 1.1) px += (px > pr.x ? 1.1 : -1.1);
+  }
+  presents.push(new Present(scene, Math.max(-half + 0.5, Math.min(half - 0.5, px)), y));
+  audio.popDrop();
+};
 
 const players = [
   new Player(scene, 0, 0, 1),
@@ -77,6 +91,7 @@ function startMatch() {
   covers.length = 0;
   for (const b of balls) { scene.remove(b.mesh); scene.remove(b.blob); }
   balls = [];
+  clearPresents();
   input.reset();
   S.scores = [0, 0];
   S.timer = RULES.duration;
@@ -107,6 +122,8 @@ function endMatch(winner) {
   S.endLock = 0.8;
   audio.stopMusic();
   audio.win();
+  clearPresents();
+  for (const p of players) { p.effect = null; p.effectT = 0; p.frozen = false; }
   ui.msg.textContent = '';
   ui.winner.textContent = winner === 0 ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!';
   ui.winner.style.color = winner === 0 ? '#ff6b64' : '#5aff8f';
@@ -175,15 +192,42 @@ function simulate(dt) {
   const half = playHalf();
   const b = bounds();
 
+  // Presents fall, settle and wait a short while to be caught.
+  for (let i = presents.length - 1; i >= 0; i--) {
+    const pr = presents[i];
+    pr.update(dt);
+    if (pr.dead) {
+      // Nobody wanted it: it sinks away in a puff of snow.
+      particles.burst(pr.x, 0.4, 0xffffff, 5, 2);
+      pr.dispose();
+      presents.splice(i, 1);
+      continue;
+    }
+    if (pr.rest) {
+      for (let j = 0; j < 2; j++) {
+        const p = players[j];
+        if (Math.abs(p.x - pr.x) < 0.8 && p.y < 1.5 && p.stun <= 0) {
+          catchPresent(p, pr);
+          presents.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+
   // Player input and actions.
   for (let i = 0; i < 2; i++) {
     const p = players[i];
     const st = act[i];
-    const axis = input.axis(i);
+    // Frozen: the opponent's freeze power-up locks you down. Presses
+    // are still consumed so they do not queue up for after the thaw.
+    const frozen = isFrozen(p);
+    p.frozen = frozen;
+    const axis = frozen ? 0 : input.axis(i);
 
     // Pick key: crouch. You stay crouched until you press throw.
     if (input.consumePickPress(i)) {
-      if (!p.crouched && p.stun <= 0) {
+      if (!frozen && !p.crouched && p.stun <= 0) {
         p.crouched = true;
         audio.crouch();
       }
@@ -193,17 +237,19 @@ function simulate(dt) {
     if (input.consumeActPress(i)) {
       st.throwDown = true;
       st.throwT0 = S.time;
-      if (p.crouched) {
-        finalizePush(p);
-      } else {
-        p.charging = p.stun <= 0 && p.snow >= 1;
-        if (!p.charging && p.stun <= 0) audio.empty();
-        p.charge = 0;
+      if (!frozen) {
+        if (p.crouched) {
+          finalizePush(p);
+        } else {
+          p.charging = p.stun <= 0 && p.snow >= 1;
+          if (!p.charging && p.stun <= 0) audio.empty();
+          p.charge = 0;
+        }
       }
     }
     if (st.throwDown && !input.actHeld(i)) {
       st.throwDown = false;
-      if (p.charging) {
+      if (p.charging && !frozen) {
         throwBall(p, Math.min(1, (S.time - st.throwT0) / RULES.chargeTime));
       }
       p.charging = false;
@@ -283,6 +329,9 @@ function simulate(dt) {
         ui.msg.textContent = 'OVERTIME!';
         ui.timer.textContent = 'OT';
         audio.beep(3);
+        // Sudden death stays pure: no presents, no active powers.
+        clearPresents();
+        for (const p of players) { p.effect = null; p.effectT = 0; p.frozen = false; }
       } else {
         endMatch(S.scores[0] > S.scores[1] ? 0 : 1);
       }
@@ -294,6 +343,49 @@ function simulate(dt) {
 }
 
 // ---------- actions ----------
+
+function isFrozen(p) {
+  const opp = players[1 - p.index];
+  return opp.effect === 'freeze' && opp.effectT > 0;
+}
+
+function clearPresents() {
+  for (const pr of presents) pr.dispose();
+  presents.length = 0;
+}
+
+// Random contents, decided at pickup. A new power-up replaces the old.
+function catchPresent(p, pr) {
+  const types = ['triple', 'shield', 'freeze'];
+  const type = types[(Math.random() * types.length) | 0];
+  p.effect = type;
+  p.effectT = RULES.powerTime;
+  audio.pickup();
+  if (type === 'freeze') audio.freezeSfx();
+  popIcon(pr.x, pr.y + 0.8, type);
+  particles.burst(pr.x, 0.6, 0xffffff, 8, 3);
+  pr.dispose();
+}
+
+const ICONS = {
+  triple: `<svg viewBox="0 0 40 24"><g fill="#fff"><circle cx="8" cy="17" r="5"/><circle cx="20" cy="9" r="6"/><circle cx="32" cy="17" r="5"/></g></svg>`,
+  shield: `<svg viewBox="0 0 24 28"><path fill="#ffd75e" stroke="#fff" stroke-width="1.5" d="M12 1.5 L22 5.5 V13 C22 21 17 25.5 12 27 C7 25.5 2 21 2 13 V5.5 Z"/></svg>`,
+  freeze: `<svg viewBox="0 0 24 28"><g stroke="#bfe8ff" stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="26"/><line x1="3" y1="7" x2="21" y2="21"/><line x1="21" y1="7" x2="3" y2="21"/></g></svg>`,
+};
+
+// The won power-up briefly jumps out of the box for both to see.
+function popIcon(x, y, type) {
+  proj.set(x, y, 0).project(camera);
+  const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+  const el = document.createElement('div');
+  el.className = 'pop';
+  el.innerHTML = ICONS[type];
+  el.style.left = `${sx.toFixed(1)}px`;
+  el.style.top = `${sy.toFixed(1)}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+}
 
 // Standing up from a crouch: pocket the pushed snow, then settle the
 // loose ball into a snowman (6+) where it lies. Cover is skipped if
@@ -325,13 +417,17 @@ function throwBall(p, charge) {
   if (p.snow < 1) { audio.empty(); return; }
   p.snow--;
   p.swing = 1;
-  const ball = new Snowball(scene, p);
-  ball.x = p.x + p.face * 0.65;
-  ball.y = p.y + 1.2;
-  ball.vx = p.face * (10 + 15 * charge);
-  ball.vy = 5.5 + 7 * charge;
-  ball.mesh.position.set(ball.x, ball.y, 0);
-  balls.push(ball);
+  const spread = p.effect === 'triple' && p.effectT > 0;
+  const n = spread ? 3 : 1;
+  for (let k = 0; k < n; k++) {
+    const ball = new Snowball(scene, p);
+    ball.x = p.x + p.face * 0.65;
+    ball.y = p.y + 1.2;
+    ball.vx = p.face * (10 + 15 * charge) * (spread ? [1, 0.92, 1.08][k] : 1);
+    ball.vy = 5.5 + 7 * charge + (spread ? [0, 2.4, -2.4][k] : 0);
+    ball.mesh.position.set(ball.x, ball.y, 0);
+    balls.push(ball);
+  }
   audio.throwSfx(charge);
 }
 
@@ -352,12 +448,25 @@ function destroyCover(c) {
 }
 
 function hitPlayer(ball, p) {
+  // Shield: the hit does nothing - no score, no knockback, no stun.
+  if (p.effect === 'shield' && p.effectT > 0) {
+    audio.clink();
+    particles.burst(ball.x, ball.y, 0xffd75e, 6, 2.5);
+    return;
+  }
+  // A hit thaws a frozen player: score first, then end the freeze.
   S.scores[ball.owner.index]++;
   const el = ui.score[ball.owner.index];
   el.textContent = S.scores[ball.owner.index];
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
+  if (isFrozen(p)) {
+    const opp = players[1 - p.index];
+    opp.effect = null;
+    opp.effectT = 0;
+    audio.thaw();
+  }
   if (p.crouched) finalizePush(p);
   const dir = Math.sign(p.x - ball.x) || Math.sign(ball.vx) || 1;
   p.applyHit(dir);

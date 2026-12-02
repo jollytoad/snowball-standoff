@@ -206,4 +206,37 @@ export class AudioEngine {
       t += d;
     }
   }
+
+  // ---- power-up sounds ----
+
+  // A present tumbles out of the sack.
+  popDrop() {
+    this.tone({ f0: 660, f1: 440, dur: 0.12, type: 'triangle', vol: 0.09 });
+  }
+
+  // Caught: bright rising chime.
+  pickup() {
+    [76, 83, 88].forEach((n, i) => {
+      this.tone({ f0: midi(n), dur: 0.1, type: 'square', vol: 0.1, when: i * 0.06 });
+    });
+    this.tone({ f0: midi(88), dur: 0.25, type: 'triangle', vol: 0.09, when: 0.18 });
+  }
+
+  // A snowball bounces off a shield.
+  clink() {
+    this.tone({ f0: 1400, f1: 900, dur: 0.09, type: 'triangle', vol: 0.14 });
+    this.noise({ dur: 0.06, vol: 0.06, freq: 4200 });
+  }
+
+  // Frozen solid.
+  freezeSfx() {
+    this.tone({ f0: 900, f1: 180, dur: 0.4, type: 'triangle', vol: 0.12 });
+    this.noise({ dur: 0.35, vol: 0.1, freq: 2400 });
+  }
+
+  // The ice cracks and the player moves again.
+  thaw() {
+    this.noise({ dur: 0.2, vol: 0.12, freq: 1200 });
+    this.tone({ f0: 300, f1: 700, dur: 0.15, type: 'triangle', vol: 0.1, when: 0.05 });
+  }
 }
