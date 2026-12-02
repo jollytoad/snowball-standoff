@@ -32,7 +32,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
-    this.muted = false;
+    this.musicMuted = false;
     this.timer = null;
     this.step = 0;
     this.nextT = 0;
@@ -45,15 +45,19 @@ export class AudioEngine {
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.5;
+      this.master.gain.value = 0.5;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
 
   toggle() {
-    this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    this.toggleMusic();
+  }
+
+  // M only silences the music loop. Sound effects always play.
+  toggleMusic() {
+    this.musicMuted = !this.musicMuted;
   }
 
   tone({ f0 = 440, f1 = null, dur = 0.15, type = 'square', vol = 0.15, when = 0 }) {
@@ -115,7 +119,7 @@ export class AudioEngine {
   }
 
   playStep(i, t) {
-    if (this.muted) return;
+    if (this.musicMuted) return;
     const when = Math.max(0, t - this.ctx.currentTime);
     const note = this.melMap[i];
     if (note) {
