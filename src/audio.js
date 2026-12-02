@@ -190,4 +190,20 @@ export class AudioEngine {
     });
     this.tone({ f0: midi(91), dur: 0.5, vol: 0.12, when: 0.55 });
   }
+
+  // Sleigh-bell shake plus the opening bars of the song, as Santa
+  // sweeps in over the sky.
+  jingle() {
+    this.noise({ dur: 0.9, vol: 0.045, freq: 5200, when: 0 });
+    this.noise({ dur: 0.7, vol: 0.035, freq: 5200, when: 0.9 });
+    const q = 0.11;
+    // B B B / B B B / B D G A B ("jingle bells, jingle bells, ...")
+    const run = [[71, q], [71, q], [71, q * 2], [71, q], [71, q], [71, q * 2], [71, q], [74, q], [79, q], [81, q], [83, q * 3]];
+    let t = 0.05;
+    for (const [n, d] of run) {
+      this.tone({ f0: midi(n), dur: d * 0.9, type: 'square', vol: 0.055, when: t });
+      this.tone({ f0: midi(n) * 2.001, dur: d * 0.7, type: 'triangle', vol: 0.03, when: t });
+      t += d;
+    }
+  }
 }

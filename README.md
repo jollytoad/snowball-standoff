@@ -42,6 +42,7 @@ cover returns some snow to the nearest pile.
 - 90 seconds. Each clean snowball hit scores 1 point.
 - Most points wins. A tie goes to sudden-death overtime: first hit wins.
 - A hit knocks the victim down and stuns them briefly.
+- Santa's sleigh makes a fly-past every 10-15 seconds. Look up.
 - Press M to toggle music.
 
 ## Tuning

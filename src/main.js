@@ -4,6 +4,7 @@ import { buildArena } from './arena.js';
 import { Player, Snowball, Cover, Particles, RULES } from './entities.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
+import { Santa } from './santa.js';
 
 const canvas = document.getElementById('game');
 const { renderer, scene, camera, composer } = initScene(canvas);
@@ -31,6 +32,7 @@ scene.add(snowfall.group);
 const particles = new Particles(scene);
 const audio = new AudioEngine();
 const arena = buildArena(scene, scene.userData.halfW);
+const santa = new Santa(scene, audio);
 
 const players = [
   new Player(scene, 0, 0, 1),
@@ -130,6 +132,7 @@ function step(dt) {
   snowfall.update(dt, S.time);
   particles.update(dt);
   arena.animate(S.time, dt);
+  santa.update(dt);
 
   S.shake = Math.max(0, S.shake - dt * 2.2);
   const sh = S.shake * S.shake * 0.6;
