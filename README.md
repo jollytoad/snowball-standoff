@@ -4,6 +4,8 @@ A two-player, one-keyboard Christmas snowball fight. Retro 8-bit vibe,
 rendered with modern techniques: real-time shadows, bloom, and layered
 falling snow. Built with HTML + Three.js only, no frameworks, no build step.
 
+**Play it: https://snowball.gubbins.app**
+
 ## Run it
 
 ES modules need a web server (opening `index.html` directly will not work):
