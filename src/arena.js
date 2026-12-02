@@ -8,20 +8,30 @@ export function buildArena(scene, halfW) {
 
   // The visible floor: a snowbank wall facing the camera, so the side
   // view has a proper ground surface that can catch shadows.
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0xe2ebf8, roughness: 0.95 });
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(110, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0xe2ebf8, roughness: 0.95 })
+    groundMat
   );
   ground.position.set(0, -0.68, -1.5);
   ground.receiveShadow = true;
   g.add(ground);
+  const crestMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.9 });
   const crest = new THREE.Mesh(
     new THREE.BoxGeometry(110, 0.16, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.9 })
+    crestMat
   );
   crest.position.set(0, 0.42, -1.45);
   crest.receiveShadow = true;
   g.add(crest);
+
+  // Ice rink power: the floor freezes over into a shinier blue sheet.
+  function setRink(on) {
+    groundMat.color.setHex(on ? 0xbcdcf8 : 0xe2ebf8);
+    crestMat.color.setHex(on ? 0xe0f2ff : 0xf4f8ff);
+    groundMat.roughness = on ? 0.35 : 0.95;
+    crestMat.roughness = on ? 0.35 : 0.9;
+  }
 
   // Snow drifts poking up behind the snowbank.
   const driftMat = new THREE.MeshStandardMaterial({ color: 0xf0f5ff, roughness: 0.9 });
@@ -427,6 +437,7 @@ export function buildArena(scene, halfW) {
 
   return {
     randomizeDecor,
+    setRink,
     animate(t, dt) {
       skyMat.uniforms.time.value = t;
       star.rotation.y += dt * 0.8;

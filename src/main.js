@@ -63,6 +63,7 @@ const S = {
   lastLabel: '',
   shake: 0,
   time: 0,
+  rink: 0,        // seconds left of slippery-floor power
 };
 
 let balls = [];
@@ -92,6 +93,7 @@ function startMatch() {
   for (const b of balls) { scene.remove(b.mesh); scene.remove(b.blob); }
   balls = [];
   clearPresents();
+  S.rink = 0;
   input.reset();
   S.scores = [0, 0];
   S.timer = RULES.duration;
@@ -123,6 +125,8 @@ function endMatch(winner) {
   audio.stopMusic();
   audio.win();
   clearPresents();
+  S.rink = 0;
+  arena.setRink(false);
   for (const p of players) { p.effect = null; p.effectT = 0; p.frozen = false; }
   ui.msg.textContent = '';
   ui.winner.textContent = winner === 0 ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!';
@@ -216,6 +220,16 @@ function simulate(dt) {
     }
   }
 
+  // Ice rink: a world power that makes the floor slippery for both.
+  const slip = S.rink > 0;
+  if (slip) {
+    S.rink -= dt;
+    if (Math.random() < dt * 5) {
+      particles.burst((Math.random() * 2 - 1) * half, 0.15, 0xbfe8ff, 1, 1);
+    }
+  }
+  arena.setRink(slip);
+
   // Player input and actions.
   for (let i = 0; i < 2; i++) {
     const p = players[i];
@@ -256,7 +270,7 @@ function simulate(dt) {
       p.charging = false;
       p.charge = 0;
     }
-    p.update(dt, axis, b);
+    p.update(dt, axis, b, slip);
 
     // Crouch-walking pushes snow: it fills your pockets and grows a
     // loose snowball ahead of you.
@@ -332,6 +346,8 @@ function simulate(dt) {
         audio.beep(3);
         // Sudden death stays pure: no presents, no active powers.
         clearPresents();
+        S.rink = 0;
+        arena.setRink(false);
         for (const p of players) { p.effect = null; p.effectT = 0; p.frozen = false; }
       } else {
         endMatch(S.scores[0] > S.scores[1] ? 0 : 1);
@@ -356,15 +372,18 @@ function clearPresents() {
 }
 
 // Random contents, decided at pickup. A new power-up replaces the
-// old. Coal is the rare sting: roughly one present in ten empties
-// your snow supply, pushed ball included.
-const COAL_ODDS = 0.1;
+// old. Two rare one-shot specials: coal empties your snow, gold
+// tops it up - each lands about one present in ten.
+const RARE_ODDS = 0.1;
 
 function catchPresent(p, pr) {
-  const powers = ['triple', 'shield', 'freeze'];
-  const type = Math.random() < COAL_ODDS
+  const powers = ['triple', 'shield', 'freeze', 'rink'];
+  const roll = Math.random();
+  const type = roll < RARE_ODDS
     ? 'coal'
-    : powers[(Math.random() * powers.length) | 0];
+    : roll < RARE_ODDS * 2
+      ? 'gold'
+      : powers[(Math.random() * powers.length) | 0];
   audio.pickup();
   if (type === 'coal') {
     p.snow = 0;
@@ -373,9 +392,20 @@ function catchPresent(p, pr) {
     audio.coal();
     popIcon(pr.x, pr.y + 0.8, type);
     particles.burst(pr.x, 0.6, 0x3a3a44, 8, 3);
+  } else if (type === 'gold') {
+    p.snow = RULES.maxSnow;
+    audio.gold();
+    popIcon(pr.x, pr.y + 0.8, type);
+    particles.burst(pr.x, 0.6, 0xffd75e, 10, 3);
+  } else if (type === 'rink') {
+    // World power: the floor turns to ice for everyone.
+    S.rink = RULES.rinkTime;
+    audio.rink();
+    popIcon(pr.x, pr.y + 0.8, type);
+    particles.burst(pr.x, 0.6, 0xbfe8ff, 10, 3);
   } else {
     p.effect = type;
-    p.effectT = RULES.powerTime;
+    p.effectT = type === 'freeze' ? RULES.freezeTime : RULES.powerTime;
     if (type === 'freeze') audio.freezeSfx();
     popIcon(pr.x, pr.y + 0.8, type);
   }
@@ -388,6 +418,8 @@ const ICONS = {
   shield: `<svg viewBox="0 0 24 28"><path fill="#ffd75e" stroke="#fff" stroke-width="1.5" d="M12 1.5 L22 5.5 V13 C22 21 17 25.5 12 27 C7 25.5 2 21 2 13 V5.5 Z"/></svg>`,
   freeze: `<svg viewBox="0 0 24 28"><g stroke="#bfe8ff" stroke-width="2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="26"/><line x1="3" y1="7" x2="21" y2="21"/><line x1="21" y1="7" x2="3" y2="21"/></g></svg>`,
   coal: `<svg viewBox="0 0 24 28"><path fill="#26262e" stroke="#565664" stroke-width="1.5" d="M5 16 L4 10 L9 5 L16 4 L20 9 L19 15 L15 20 L9 20 Z"/><path stroke="#6a6a7a" stroke-width="1.2" d="M8 10 L12 13 M14 8 L13 14"/></svg>`,
+  gold: `<svg viewBox="0 0 24 28"><path fill="#ffd75e" stroke="#a8842a" stroke-width="1.5" d="M3 19 L6 10 H18 L21 19 Z"/><path stroke="#fff2c0" stroke-width="1.2" d="M7 12 L8.5 17"/><circle cx="12" cy="5" r="1.6" fill="#fff2c0"/><circle cx="16.5" cy="6.5" r="1.2" fill="#fff2c0"/></svg>`,
+  rink: `<svg viewBox="0 0 24 28"><rect x="2" y="12" width="20" height="10" rx="3" fill="#bfe8ff" stroke="#fff" stroke-width="1.5"/><path stroke="#fff" stroke-width="1.5" d="M6 15 L10 19 M12 15 L16 19"/><path stroke="#bfe8ff" stroke-width="2" stroke-linecap="round" d="M8 8 L14 4"/></svg>`,
 };
 
 // The won power-up briefly jumps out of the box for both to see.

@@ -250,4 +250,20 @@ export class AudioEngine {
     this.tone({ f0: 220, f1: 110, dur: 0.5, type: 'square', vol: 0.09, when: 0.08 });
     this.tone({ f0: 165, f1: 82, dur: 0.6, type: 'triangle', vol: 0.09, when: 0.2 });
   }
+
+  // Gold: a bright shimmering run, the exact opposite of coal.
+  gold() {
+    [79, 83, 86, 91].forEach((n, i) => {
+      this.tone({ f0: midi(n) * 2, dur: 0.09, type: 'triangle', vol: 0.09, when: i * 0.07 });
+    });
+    this.tone({ f0: midi(91) * 2, dur: 0.35, type: 'square', vol: 0.06, when: 0.3 });
+    this.noise({ dur: 0.5, vol: 0.04, freq: 5200, when: 0.05 });
+  }
+
+  // Ice rink: a glassy descending gliss and a squeaky shimmer.
+  rink() {
+    this.tone({ f0: 1400, f1: 500, dur: 0.3, type: 'sine', vol: 0.1 });
+    this.tone({ f0: 700, f1: 250, dur: 0.3, type: 'triangle', vol: 0.08, when: 0.12 });
+    this.noise({ dur: 0.4, vol: 0.06, freq: 6400, when: 0.05 });
+  }
 }

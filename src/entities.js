@@ -15,7 +15,9 @@ export const RULES = {
   chargeTime: 0.9,     // seconds of hold for a full-power throw
   maxCovers: 4,        // structures per player
   ballRadius: 0.3,
-  powerTime: 3,        // power-up effect length in seconds
+  powerTime: 8,        // power-up effect length in seconds
+  freezeTime: 2,       // freeze holds for less: it is total lock
+  rinkTime: 12,        // the ice rink stays frozen a long while
   presentLife: 2,      // seconds a landed present waits before vanishing
 };
 
@@ -224,7 +226,7 @@ export class Player {
     this.group.add(this.shell, this.crystals, this.orbs);
   }
 
-  update(dt, axis, bounds) {
+  update(dt, axis, bounds, slip = false) {
     this.stun = Math.max(0, this.stun - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     if (this.effectT > 0) {
@@ -234,12 +236,14 @@ export class Player {
     if (this.charging) this.charge = Math.min(1, this.charge + dt / RULES.chargeTime);
 
     if (this.stun <= 0) {
-      // Crouch-walking is slow: you are pushing snow.
+      // Crouch-walking is slow: you are pushing snow. On the ice
+      // rink everything slides: slow to start, slow to stop.
+      const grip = slip ? 1.4 : 12;
       const target = axis * RULES.moveSpeed * (this.crouched ? RULES.crouchSpeed : 1);
-      this.vx += (target - this.vx) * Math.min(1, dt * 12);
+      this.vx += (target - this.vx) * Math.min(1, dt * grip);
       if (axis !== 0) this.face = axis > 0 ? 1 : -1;
     } else {
-      this.vx *= Math.max(0, 1 - dt * 1.5);
+      this.vx *= Math.max(0, 1 - dt * (slip ? 0.5 : 1.5));
     }
 
     this.vy -= RULES.gravity * dt;
