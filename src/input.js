@@ -1,6 +1,8 @@
 // Two players on one keyboard.
 // P1: A / D move, S crouch, W throw.
 // P2: J / L move, K crouch, I throw.
+import { IS_TOUCH } from './touch.js';
+
 const KEYMAPS = [
   { left: 'KeyA', right: 'KeyD', pick: 'KeyS', act: 'KeyW' },
   { left: 'KeyJ', right: 'KeyL', pick: 'KeyK', act: 'KeyI' },
@@ -70,9 +72,7 @@ export class Input {
   // tell the difference. Crouch is held (release stands up), throw
   // is held to charge (release throws).
   initTouch(onAnyKey) {
-    const coarse = window.matchMedia
-      && matchMedia('(pointer: coarse)').matches;
-    if (coarse) document.body.classList.add('touch');
+    if (IS_TOUCH) document.body.classList.add('touch');
 
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;

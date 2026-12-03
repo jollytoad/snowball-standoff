@@ -1,10 +1,22 @@
 import * as THREE from 'three';
+import { IS_TOUCH } from './touch.js';
 
 // Builds the static set: snowy ground, back-lot houses, the big
 // Christmas tree, street lamps, sky dressing. Returns the decoration
 // randomizer and a per-frame animate hook.
+
+// Touch screens show a smaller slice of the world: scale the
+// background scenery up so it stays readable. Moon and sky are
+// already large and stay as they are.
+const BG = IS_TOUCH ? 1.5 : 1;
+
 export function buildArena(scene, halfW) {
   const g = new THREE.Group();
+  // The camera width follows the window aspect and can change after
+  // load (phones often load portrait, then rotate). Scenery keeps its
+  // offset as a fraction of the half-width so resize() can re-spread
+  // it across the new field of play.
+  let halfWNow = halfW;
 
   // The visible floor: a snowbank wall facing the camera, so the side
   // view has a proper ground surface that can catch shadows.
@@ -35,17 +47,24 @@ export function buildArena(scene, halfW) {
 
   // Snow drifts poking up behind the snowbank.
   const driftMat = new THREE.MeshStandardMaterial({ color: 0xf0f5ff, roughness: 0.9 });
+  const drifts = [];
   for (let i = 0; i < 7; i++) {
     const d = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), driftMat);
     d.position.set((Math.random() * 2 - 1) * halfW * 1.1, -0.1, -2.2 - Math.random() * 1.6);
-    d.scale.set(1.5 + Math.random() * 1.5, 0.5 + Math.random() * 0.4, 1.2);
+    d.scale.set(
+      (1.5 + Math.random() * 1.5) * BG,
+      (0.5 + Math.random() * 0.4) * BG,
+      1.2 * BG
+    );
     d.receiveShadow = true;
     g.add(d);
+    drifts.push({ mesh: d, fx: d.position.x / halfW });
   }
 
   // Lit-up houses along the back edge.
   const windows = [];
   const houseDefs = [];
+  const houseGrps = [];
   function house(x, z, w, h, d) {
     const grp = new THREE.Group();
     const body = new THREE.Mesh(
@@ -80,8 +99,10 @@ export function buildArena(scene, halfW) {
     door.position.set(0, 0.4, d / 2 + 0.02);
     grp.add(door);
     grp.position.set(x, 0, z);
+    grp.scale.setScalar(BG); // grows in place: baked light pools stay put
     g.add(grp);
-    houseDefs.push({ x, z, w, h, d });
+    houseGrps.push(grp);
+    houseDefs.push({ x, z, w, h, d, fx: x / halfW });
   }
   house(-halfW * 0.85, -7.5, 2.6, 2.2, 2.0);
   house(-halfW * 0.62, -9.0, 2.2, 1.8, 1.8);
@@ -119,8 +140,8 @@ export function buildArena(scene, halfW) {
     pool(0, 7, '190,240,200', 0.28);
     pool(0, 3.5, '255,214,140', 0.22);
     for (const hd of houseDefs) pool(hd.x, 2.6, '255,196,120', 0.16);
-    pool(-halfW * 0.5, 9, '255,185,105', 0.3);
-    pool(halfW * 0.5, 9, '255,185,105', 0.3);
+    pool(-halfWNow * 0.5, 9, '255,185,105', 0.3);
+    pool(halfWNow * 0.5, 9, '255,185,105', 0.3);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -129,6 +150,7 @@ export function buildArena(scene, halfW) {
   ground.material.needsUpdate = true;
 
   // Dark tree-line silhouettes behind the houses.
+  const treeline = [];
   for (let i = 0; i < 12; i++) {
     const x = (Math.random() * 2 - 1) * halfW * 1.05;
     if (Math.abs(x) < 2.5) continue;
@@ -138,6 +160,7 @@ export function buildArena(scene, halfW) {
     );
     t.position.set(x, 1.2, -10 - Math.random() * 2);
     g.add(t);
+    treeline.push({ mesh: t, fx: x / halfW });
   }
 
   // The big Christmas tree, dead center behind the fight.
@@ -231,19 +254,26 @@ export function buildArena(scene, halfW) {
     tree.add(gift);
     gifts.push(gift);
   }
-  // A string of lights along each house's eave.
-  for (const hd of houseDefs) {
+  // A string of lights along each house's eave. The bulbs are
+  // children of their house, so they ride the background scale.
+  for (let hi = 0; hi < houseDefs.length; hi++) {
+    const hd = houseDefs[hi];
     for (let i = 0; i < 4; i++) {
       const bulb = new THREE.Mesh(
         new THREE.SphereGeometry(0.07, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd75e, emissiveIntensity: 1.6 })
       );
-      bulb.position.set(hd.x - hd.w / 2 + (i + 0.5) * hd.w / 4, hd.h + 0.06, hd.z + hd.d / 2 + 0.08);
-      g.add(bulb);
+      bulb.position.set(
+        -hd.w / 2 + (i + 0.5) * hd.w / 4,
+        hd.h + 0.06,
+        hd.d / 2 + 0.08
+      );
+      houseGrps[hi].add(bulb);
       lights.push({ mesh: bulb, kind: 'house' });
     }
   }
   tree.position.set(0, 0, -6.5);
+  tree.scale.setScalar(BG);
   g.add(tree);
 
   // Reshuffle every decoration. Called once here and again at the
@@ -409,34 +439,67 @@ export function buildArena(scene, halfW) {
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-  g.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
+  const starPts = new THREE.Points(starGeo, new THREE.PointsMaterial({
     color: 0xaabaff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.8,
-  })));
+  }));
+  g.add(starPts);
 
   // Street lamps with warm glow.
+  const lampGrps = [];
   function lamp(x) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, -2.5);
+    grp.scale.setScalar(BG);
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.07, 0.09, 2.6, 8),
       new THREE.MeshStandardMaterial({ color: 0x2a3352 })
     );
-    pole.position.set(x, 1.3, -2.5);
+    pole.position.y = 1.3;
     pole.castShadow = true;
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 10, 10),
       new THREE.MeshStandardMaterial({ color: 0xfff2c9, emissive: 0xffd27a, emissiveIntensity: 2.2 })
     );
-    bulb.position.set(x, 2.75, -2.5);
+    bulb.position.y = 2.75;
     const pl = new THREE.PointLight(0xffc26a, 16, 10, 2);
-    pl.position.set(x, 2.7, -2.2);
-    g.add(pole, bulb, pl);
+    pl.position.set(0, 2.7, 0.3);
+    grp.add(pole, bulb, pl);
+    g.add(grp);
+    lampGrps.push({ grp, fx: x / halfW });
   }
   lamp(-halfW * 0.5);
   lamp( halfW * 0.5);
 
   scene.add(g);
 
+  // Re-spread every halfW-relative decoration and rebake the light
+  // pools after the camera's width changes (phone rotation).
+  function resize(newHalfW) {
+    halfWNow = newHalfW;
+    for (const hd of houseDefs) hd.x = hd.fx * newHalfW;
+    for (let i = 0; i < houseGrps.length; i++) {
+      houseGrps[i].position.x = houseDefs[i].fx * newHalfW;
+    }
+    for (const d of drifts) d.mesh.position.x = d.fx * newHalfW;
+    for (const t of treeline) t.mesh.position.x = t.fx * newHalfW;
+    for (const l of lampGrps) l.grp.position.x = l.fx * newHalfW;
+    // Stars: re-scatter across the new width, still avoiding the moon.
+    const a = starGeo.attributes.position.array;
+    for (let i = 0; i < a.length; i += 3) {
+      let sx;
+      do {
+        sx = (Math.random() * 2 - 1) * newHalfW * 1.15;
+      } while (Math.hypot(sx - moonX, a[i + 1] - moonY) < 2.4);
+      a[i] = sx;
+    }
+    starGeo.attributes.position.needsUpdate = true;
+    ground.material.map = bakeWallTexture();
+    ground.material.needsUpdate = true;
+  }
+
   return {
     randomizeDecor,
+    resize,
     setRink,
     animate(t, dt) {
       skyMat.uniforms.time.value = t;

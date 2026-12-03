@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { initScene, createSnowfall } from './scene.js';
 import { buildArena } from './arena.js';
-import { Player, Snowball, Cover, Present, Particles, RULES } from './entities.js';
+import { Player, Snowball, Cover, Present, Particles, PRESENT_SCALE, RULES } from './entities.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Santa } from './santa.js';
@@ -31,6 +31,8 @@ scene.add(snowfall.group);
 const particles = new Particles(scene);
 const audio = new AudioEngine();
 const arena = buildArena(scene, scene.userData.halfW);
+// Re-spread scenery whenever the window (and so the camera width) changes.
+window.addEventListener('resize', () => arena.resize(scene.userData.halfW));
 const santa = new Santa(scene, audio);
 
 const presents = [];
@@ -41,7 +43,7 @@ santa.onDrop = (x, y) => {
   let px = Math.max(-half + 0.5, Math.min(half - 0.5, x));
   // Nudge away from presents already on the ground.
   for (const pr of presents) {
-    if (Math.abs(pr.x - px) < 1.1) px += (px > pr.x ? 1.1 : -1.1);
+    if (Math.abs(pr.x - px) < 1.1 * PRESENT_SCALE) px += (px > pr.x ? 1.1 : -1.1) * PRESENT_SCALE;
   }
   presents.push(new Present(scene, Math.max(-half + 0.5, Math.min(half - 0.5, px)), y));
   audio.popDrop();
@@ -209,7 +211,8 @@ function simulate(dt) {
     if (pr.rest) {
       for (let j = 0; j < 2; j++) {
         const p = players[j];
-        if (Math.abs(p.x - pr.x) < 0.8 && p.y < 1.5 && p.stun <= 0) {
+        if (Math.abs(p.x - pr.x) < p.hitHalf() + 0.25 + (PRESENT_SCALE - 1) * 0.4
+            && p.y < 1.5 && p.stun <= 0) {
           catchPresent(p, pr);
           presents.splice(i, 1);
           break;
@@ -274,7 +277,7 @@ function simulate(dt) {
     // loose snowball ahead of you.
     if (p.crouched && p.stun <= 0 && axis !== 0 && p.y === 0) {
       p.pushSnow += RULES.gatherRate * dt;
-      p.pushX = p.x + p.face * 1.1;
+      p.pushX = p.x + p.face * 1.1 * p.size;
       p.updatePushBall();
       if (Math.random() < dt * 7) {
         particles.burst(p.x - p.face * 0.5, 0.35, 0xffffff, 1, 1.6);
@@ -304,12 +307,12 @@ function simulate(dt) {
     ball.updateShadow();
 
     let dead = false;
-    if (ball.y < RULES.ballRadius && ball.vy < 0) { splat(ball); dead = true; }
+    if (ball.y < RULES.ballRadius * ball.s && ball.vy < 0) { splat(ball); dead = true; }
     if (Math.abs(ball.x) > half + 1.5 || ball.age > 5) dead = true;
 
     if (!dead) for (const c of covers) {
-      if (Math.abs(ball.x - c.x) < c.w / 2 + RULES.ballRadius &&
-          ball.y < c.h + RULES.ballRadius && ball.y > -0.2) {
+      if (Math.abs(ball.x - c.x) < c.w / 2 + RULES.ballRadius * ball.s &&
+          ball.y < c.h + RULES.ballRadius * ball.s && ball.y > -0.2) {
         hitCover(c, ball);
         dead = true;
         break;
@@ -320,9 +323,10 @@ function simulate(dt) {
       const p = players[j];
       if (p === ball.owner && ball.age < 0.35) continue;
       if (p.invuln > 0) continue;
-      const cx = Math.max(p.x - 0.55, Math.min(ball.x, p.x + 0.55));
+      const cx = Math.max(p.x - p.hitHalf(), Math.min(ball.x, p.x + p.hitHalf()));
       const cy = Math.max(0, Math.min(ball.y, p.hitTop()));
-      if ((ball.x - cx) ** 2 + (ball.y - cy) ** 2 < 0.52) {
+      const hitR = RULES.ballRadius * ball.s + 0.42;
+      if ((ball.x - cx) ** 2 + (ball.y - cy) ** 2 < hitR * hitR) {
         hitPlayer(ball, p);
         dead = true;
         break;
@@ -396,24 +400,24 @@ function catchPresent(p, pr) {
     p.pushSnow = 0;
     p.removePushBall();
     audio.coal();
-    popIcon(pr.x, pr.y + 0.8, type);
+    popIcon(pr.x, pr.y + 0.8 * PRESENT_SCALE, type);
     particles.burst(pr.x, 0.6, 0x3a3a44, 8, 3);
   } else if (type === 'gold') {
     p.snow = RULES.maxSnow;
     audio.gold();
-    popIcon(pr.x, pr.y + 0.8, type);
+    popIcon(pr.x, pr.y + 0.8 * PRESENT_SCALE, type);
     particles.burst(pr.x, 0.6, 0xffd75e, 10, 3);
   } else if (type === 'rink') {
     // World power: the floor turns to ice for everyone.
     S.rink = RULES.rinkTime;
     audio.rink();
-    popIcon(pr.x, pr.y + 0.8, type);
+    popIcon(pr.x, pr.y + 0.8 * PRESENT_SCALE, type);
     particles.burst(pr.x, 0.6, 0xbfe8ff, 10, 3);
   } else {
     p.effect = type;
     p.effectT = type === 'freeze' ? RULES.freezeTime : RULES.powerTime;
     if (type === 'freeze') audio.freezeSfx();
-    popIcon(pr.x, pr.y + 0.8, type);
+    popIcon(pr.x, pr.y + 0.8 * PRESENT_SCALE, type);
   }
   particles.burst(pr.x, 0.6, 0xffffff, 8, 3);
   pr.dispose();
@@ -454,8 +458,8 @@ function finalizePush(p) {
   }
   const half = playHalf();
   const okSpot = amt >= RULES.coverSnowmanSnow &&
-    Math.abs(p.pushX) < half - 0.5 &&
-    !covers.some(c => Math.abs(c.x - p.pushX) < 1.0) &&
+    Math.abs(p.pushX) < half - 0.625 * p.size &&
+    !covers.some(c => Math.abs(c.x - p.pushX) < c.w * 0.8) &&
     covers.filter(c => c.owner === p.index).length < RULES.maxCovers;
   if (okSpot) {
     covers.push(new Cover(scene, p.pushX, p.index));
@@ -476,8 +480,8 @@ function throwBall(p, charge) {
   const n = spread ? 3 : 1;
   for (let k = 0; k < n; k++) {
     const ball = new Snowball(scene, p);
-    ball.x = p.x + p.face * 0.65;
-    ball.y = p.y + 1.2;
+    ball.x = p.x + p.face * 0.65 * p.size;
+    ball.y = p.y + 1.2 * p.size;
     ball.vx = p.face * (RULES.throwSpeed + RULES.throwSpeedCharge * charge) * (spread ? [1, 0.92, 1.08][k] : 1);
     ball.vy = RULES.throwArc + RULES.throwArcCharge * charge + (spread ? [0, 2.4, -2.4][k] : 0);
     ball.mesh.position.set(ball.x, ball.y, 0);

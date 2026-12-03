@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_TOUCH } from './touch.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -167,14 +168,18 @@ export function initScene(canvas) {
 }
 
 // Three layers of falling snow: far haze, mid flakes, and a few big
-// near flakes drifting in front of the action.
+// near flakes drifting in front of the action. On touch screens the
+// flakes are a touch smaller and sparser - on a small display they
+// otherwise bury the actors.
 export function createSnowfall() {
   const group = new THREE.Group();
   const tex = flakeTexture();
+  const K = IS_TOUCH ? 0.7 : 1;
+  const RANGE = IS_TOUCH ? 27 : 22;  // snow spans past the play edges
   const defs = [
-    { n: 420, size: 2,   speed: 0.9, op: 0.45, z: -7 },
-    { n: 280, size: 3.5, speed: 1.8, op: 0.75, z: -3.5 },
-    { n: 140, size: 6,   speed: 3.1, op: 0.9,  z: 1.5 },
+    { n: Math.round(420 * K), size: 2 * K,   speed: 0.9, op: 0.45, z: -7 },
+    { n: Math.round(280 * K), size: 3.5 * K, speed: 1.8, op: 0.75, z: -3.5 },
+    { n: Math.round(140 * K), size: 6 * K,   speed: 3.1, op: 0.9,  z: 1.5 },
   ];
   const layers = [];
   for (const d of defs) {
@@ -182,7 +187,7 @@ export function createSnowfall() {
     const ph = new Float32Array(d.n);
     const spd = new Float32Array(d.n);
     for (let i = 0; i < d.n; i++) {
-      pos[i * 3]     = (Math.random() * 2 - 1) * 22;
+      pos[i * 3]     = (Math.random() * 2 - 1) * RANGE;
       pos[i * 3 + 1] = -1 + Math.random() * 21;
       pos[i * 3 + 2] = d.z + (Math.random() - 0.5) * 2;
       ph[i] = Math.random() * Math.PI * 2;
@@ -209,7 +214,7 @@ export function createSnowfall() {
           a[i * 3] += Math.sin(t * 0.8 + L.ph[i]) * dt * 0.6;
           if (a[i * 3 + 1] < -1.5) {
             a[i * 3 + 1] = 20;
-            a[i * 3] = (Math.random() * 2 - 1) * 22;
+            a[i * 3] = (Math.random() * 2 - 1) * RANGE;
           }
         }
         L.geo.attributes.position.needsUpdate = true;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_TOUCH } from './touch.js';
 
 // Santa's sleigh makes a pass across the sky every 10-15 seconds, a
 // random direction each time. Real geometry in front of the sky
@@ -151,8 +152,9 @@ export class Santa {
     sack.position.set(-0.62, 1.02, 0);
     g.add(sack);
 
-    // Scale the whole rig to sky size and park it off-screen.
-    g.scale.setScalar(1.35);
+    // Scale the whole rig to sky size (1.5x again on touch screens,
+    // where everything reads small) and park it off-screen.
+    g.scale.setScalar(1.35 * (IS_TOUCH ? 1.5 : 1));
     g.position.set(0, this.y, -8);
   }
 

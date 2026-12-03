@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_TOUCH } from './touch.js';
 
 // All gameplay tuning lives here.
 export const RULES = {
@@ -86,6 +87,9 @@ export class Player {
     this.effect = null;   // 'triple' | 'shield' | 'freeze' | null
     this.effectT = 0;
     this.frozen = false;  // set by main: the opponent froze you
+    // Touch screens are small: players render and collide at 2x so
+    // the actors stay readable on a phone.
+    this.deviceScale = IS_TOUCH ? 2 : 1;
     this.build();
     scene.add(this.group);
     this.blob = makeBlob(1.9, 0.62, 0.55);
@@ -269,9 +273,12 @@ export class Player {
     // Positive Y rotation turns the front toward +x (right).
     g.rotation.y = this.face * 0.55;
 
-    // Crouch squash toward the feet.
+    // Crouch squash toward the feet. The whole body carries the
+    // device scale (2x on touch screens); the hand ball compensates
+    // so snowballs stay one size everywhere.
     this.crouchV += ((this.crouched ? 1 : 0) - this.crouchV) * Math.min(1, dt * 12);
-    this.visual.scale.y = 1 - 0.4 * this.crouchV;
+    this.size = this.deviceScale;
+    this.visual.scale.set(this.deviceScale, this.deviceScale * (1 - 0.4 * this.crouchV), this.deviceScale);
 
     // Fall away from the ball that hit you.
     const targetTilt = this.stun > 0 ? -this.hitDir * 1.2 : 0;
@@ -299,30 +306,43 @@ export class Player {
     // Contact shadow shrinks and fades with height above the ground.
     const airK = Math.max(0.35, 1 - this.y / 5);
     this.blob.position.set(this.x, 0.04, -1.42);
-    this.blob.scale.setScalar(airK);
+    this.blob.scale.setScalar(airK * this.deviceScale);
     this.blob.material.opacity = 0.55 * airK;
 
     g.visible = !(this.invuln > 0 && Math.floor(this.invuln * 16) % 2 === 0);
 
-    // Power-up dressing.
+    // Power-up dressing. These sit on the group (not the scaled
+    // visual), so they carry the device scale themselves.
+    const ds = this.deviceScale;
     const shieldOn = this.effect === 'shield';
     const iceOn = this.frozen;
     this.shell.visible = shieldOn || iceOn;
     if (this.shell.visible) {
       const pulse = 1 + Math.sin(this.walkT * 6 + this.index * 2) * 0.04;
-      this.shell.scale.setScalar(pulse);
+      this.shell.scale.setScalar(pulse * ds);
+      this.shell.position.y = 1.0 * ds;
       this.shell.material.color.setHex(shieldOn ? 0xffd75e : 0x9fd8ff);
       this.shell.material.emissive.setHex(shieldOn ? 0xffd75e : 0x9fd8ff);
       this.shell.material.opacity = shieldOn ? 0.2 : 0.34;
     }
     this.crystals.visible = iceOn;
+    this.crystals.scale.setScalar(ds);
     this.orbs.visible = this.effect === 'triple';
-    if (this.orbs.visible) this.orbs.rotation.y += dt * 3.2;
+    if (this.orbs.visible) {
+      this.orbs.rotation.y += dt * 3.2;
+      this.orbs.scale.setScalar(ds);
+      this.orbs.position.y = 1.1 * ds;
+    }
   }
 
   // Crouching ducks the hitbox down, but a low throw still connects.
   hitTop() {
-    return 1.95 - 0.5 * this.crouchV;
+    return (1.95 - 0.5 * this.crouchV) * this.deviceScale;
+  }
+
+  // Half-width of the hitbox at the ground plane.
+  hitHalf() {
+    return 0.55 * this.deviceScale;
   }
 
   removePushBall() {
@@ -340,8 +360,8 @@ export class Player {
       this.scene.add(this.pushBall);
     }
     const r = 0.18 + Math.min(this.pushSnow, 9) * 0.048;
-    this.pushBall.scale.setScalar(r);
-    this.pushBall.position.set(this.pushX, r * 0.7, 0);
+    this.pushBall.scale.setScalar(r * this.deviceScale);
+    this.pushBall.position.set(this.pushX, r * 0.7 * this.deviceScale, 0);
   }
 
   applyHit(dir) {
@@ -361,10 +381,14 @@ export class Snowball {
     this.x = 0; this.y = 0;
     this.vx = 0; this.vy = 0;
     this.age = 0;
+    // Balls scale with the players on touch screens so relative
+    // sizes (ball vs body vs snowman) stay true to the desktop game.
+    this.s = IS_TOUCH ? 2 : 1;
     this.mesh = new THREE.Mesh(
       new THREE.SphereGeometry(RULES.ballRadius, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbfd8ff, emissiveIntensity: 0.7, roughness: 0.5 })
     );
+    this.mesh.scale.setScalar(this.s);
     scene.add(this.mesh);
     this.blob = makeBlob(1.0, 0.36, 0.45);
     scene.add(this.blob);
@@ -374,10 +398,12 @@ export class Snowball {
   updateShadow() {
     const k = Math.max(0.25, 1 - this.y / 5);
     this.blob.position.set(this.x, 0.06, -1.42);
-    this.blob.scale.setScalar(k);
+    this.blob.scale.setScalar(k * this.s);
     this.blob.material.opacity = 0.45 * k;
   }
 }
+
+export const PRESENT_SCALE = IS_TOUCH ? 3 : 1;
 
 export class Cover {
   constructor(scene, x, owner) {
@@ -386,17 +412,20 @@ export class Cover {
     this.hp = RULES.snowmanHP;
     this.flash = 0;
     this.mats = [];
+    this.deviceScale = IS_TOUCH ? 2 : 1;
     this.group = new THREE.Group();
     this.group.position.set(x, 0, 0);
+    this.group.scale.setScalar(this.deviceScale);
     this.buildSnowman();
     this.blob = makeBlob(2.2, 0.6, 0.5);
+    this.blob.scale.setScalar(this.deviceScale);
     this.blob.position.set(x, 0.05, -1.42);
     scene.add(this.group);
     scene.add(this.blob);
   }
 
-  get w() { return 1.25; }
-  get h() { return 2.05; }
+  get w() { return 1.25 * this.deviceScale; }
+  get h() { return 2.05 * this.deviceScale; }
 
   mat(color) {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
@@ -468,6 +497,8 @@ export class Present {
     this.life = 0;      // counts up while resting; dead at presentLife
     this.dead = false;
     this.t = Math.random() * 10;
+    // Touch screens get a big obvious gift to walk into.
+    this.baseScale = PRESENT_SCALE;
     const color = presentColors[(Math.random() * presentColors.length) | 0];
     this.group = new THREE.Group();
     const boxMat = new THREE.MeshStandardMaterial({
@@ -489,8 +520,9 @@ export class Present {
     bowR.position.set(0.06, 0.43, 0);
     this.group.add(box, ribV, ribH, bowL, bowR);
     this.group.position.set(x, y, 0);
+    this.group.scale.setScalar(this.baseScale);
     scene.add(this.group);
-    this.blob = makeBlob(1.1, 0.35, 0.45);
+    this.blob = makeBlob(1.1 * this.baseScale, 0.35, 0.45);
     scene.add(this.blob);
   }
 
@@ -518,15 +550,15 @@ export class Present {
         this.group.visible = false;
         return;
       }
-      this.group.position.y = 0.05 + Math.abs(Math.sin(this.t * 3)) * 0.07;
-      this.group.scale.setScalar(1 + Math.sin(this.t * 5) * 0.05);
+      this.group.position.y = 0.05 + Math.abs(Math.sin(this.t * 3)) * 0.07 * this.baseScale;
+      this.group.scale.setScalar(this.baseScale * (1 + Math.sin(this.t * 5) * 0.05));
       // Blink warning over the last stretch, like the post-hit grace.
       const left = RULES.presentLife - this.life;
       this.group.visible = left > 0.8 || Math.floor(this.t * 10) % 2 === 0;
     }
     const airK = Math.max(0.3, 1 - this.y / 6);
     this.blob.position.set(this.x, 0.03, -1.42);
-    this.blob.scale.setScalar(airK);
+    this.blob.scale.setScalar(airK * this.baseScale);
     this.blob.material.opacity = 0.45 * airK;
   }
 
